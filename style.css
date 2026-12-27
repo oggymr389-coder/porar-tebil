@@ -1,6 +1,7 @@
 @import url("https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap");
 :root{--bg:#f2f4fb;--card:#fff;--text:#1a2150;--muted:#5d6590;--accent:#3441b8;--on:#fff;--ring:#c2306e;--border:#d9ddef;--ok:#16794c;--bad:#c62828;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--bg:#10132a;--card:#1a1e3d;--text:#eceefd;--muted:#a3a9d0;--accent:#98a2ff;--on:#10132a;--ring:#f078a8;--border:#30366a;--ok:#55cf95;--bad:#ff7b7b;color-scheme:dark}}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10132a;--card:#1a1e3d;--text:#eceefd;--muted:#a3a9d0;--accent:#98a2ff;--on:#10132a;--ring:#f078a8;--border:#30366a;--ok:#55cf95;--bad:#ff7b7b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10132a;--card:#1a1e3d;--text:#eceefd;--muted:#a3a9d0;--accent:#98a2ff;--on:#10132a;--ring:#f078a8;--border:#30366a;--ok:#55cf95;--bad:#ff7b7b;color-scheme:dark}
 *{box-sizing:border-box}
 body{max-width:640px;margin:0 auto;padding:16px 16px 60px;background:var(--bg);color:var(--text);font:18px/1.6 "Hind Siliguri",sans-serif}
 h1{margin:4px 0}h2{margin:12px 0 4px}a{color:var(--accent)}
@@ -22,3 +23,15 @@ button{text-align:left}button:disabled{cursor:default}
 .dots{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
 .dots button{width:40px;height:40px;padding:0;margin:0;text-align:center;border-radius:50%}
 .dots .done{background:var(--text);color:var(--card)}.dots .now{border:3px solid var(--ring)}
+[hidden]{display:none!important}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;margin:-16px -16px 12px;padding:10px 16px}
+header h1{font-size:1.35rem;margin:0}
+nav{display:flex;gap:6px}nav button{width:auto;margin:0;text-align:center}
+nav button[aria-current]{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.hero{background:var(--accent);color:var(--on);border-radius:18px;padding:18px}
+.hero b{font-size:1.4rem}.hero p{margin:8px 0 0}
+a.card{display:block;text-decoration:none}
+@media(max-width:600px){body{padding-bottom:90px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--border);padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1}}
+@media(min-width:900px){body{max-width:860px}.grid{grid-template-columns:repeat(4,1fr)}}

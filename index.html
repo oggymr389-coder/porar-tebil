@@ -6,15 +6,30 @@
 <title>পড়ার টেবিল | এমসিকিউ প্র্যাকটিস</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
+<script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1>পড়ার টেবিল</h1>
-<p class="muted">গুচ্ছ ভর্তি প্রস্তুতি, বিজ্ঞান বিভাগ</p>
-<p id="stats" class="muted"></p>
-<p><a id="admin" href="admin.html" hidden>⚙️ অ্যাডমিন প্যানেল (প্রশ্ন যোগ করুন)</a></p>
+<header><h1>📖 পড়ার টেবিল</h1>
+<nav><button id="t-home" aria-current="page">🏠 হোম</button><button id="t-me">👤 প্রোফাইল</button></nav></header>
+<section id="home">
+<div class="hero"><b>গুচ্ছ ভর্তি প্রস্তুতি</b><br>বিজ্ঞান বিভাগ<p id="stats"></p></div>
 <main id="v">লোড হচ্ছে…</main>
-<button id="auth">Google দিয়ে লগইন</button>
+</section>
+<section id="me" hidden>
+<div class="card"><b id="who">অতিথি</b><button id="auth" class="main">Google দিয়ে লগইন</button></div>
+<div class="card"><label for="theme">থিম</label>
+<select id="theme"><option value="">ডিভাইস অনুযায়ী</option><option value="light">লাইট মোড</option><option value="dark">ডার্ক মোড</option></select></div>
+<a id="admin" class="card" href="admin.html" hidden>⚙️ অ্যাডমিন প্যানেল (প্রশ্ন যোগ করুন)</a>
+</section>
+<script>
+(()=>{const $=id=>document.getElementById(id);
+const show=me=>{$("home").hidden=me;$("me").hidden=!me;$("t-home").toggleAttribute("aria-current",!me);$("t-me").toggleAttribute("aria-current",me);scrollTo(0,0)};
+$("t-home").onclick=()=>show(false);$("t-me").onclick=()=>show(true);
+$("theme").value=document.documentElement.dataset.theme||"";
+$("theme").onchange=e=>{const t=e.target.value;t?document.documentElement.dataset.theme=t:delete document.documentElement.dataset.theme;try{localStorage.setItem("theme",t)}catch(x){}};
+})();
+</script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import * as F from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -41,7 +56,7 @@ const mark=(id,bad)=>{const s=new Set(P.wrong);bad?s.add(id):s.delete(id);P.wron
 const ab=document.getElementById("auth");
 ab.onclick=()=>user?signOut(auth):signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>alert("লগইন হয়নি: "+e.code));
 onAuthStateChanged(auth,async u=>{
-  const was=user; user=u; document.getElementById("admin").hidden=u?.email?.toLowerCase()!==ADMIN_EMAIL.toLowerCase(); ab.textContent=u?"লগআউট ("+u.email+")":"Google দিয়ে লগইন";
+  const was=user; user=u; document.getElementById("admin").hidden=u?.email?.toLowerCase()!==ADMIN_EMAIL.toLowerCase(); ab.textContent=u?"লগআউট":"Google দিয়ে লগইন"; document.getElementById("who").textContent=u?(u.displayName||"")+" ("+u.email+")":"অতিথি";
   if(u){try{const d=await F.getDoc(F.doc(db,"users",u.uid));if(d.exists()){P=d.data();try{localStorage.setItem("progress",JSON.stringify(P))}catch(e){}stats()}else save()}catch(e){alert("অগ্রগতি আনা যায়নি: "+e.code)}}
   else if(was){P=blank();save()}
 });
