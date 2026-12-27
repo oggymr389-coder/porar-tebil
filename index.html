@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header><h1>📖 পড়ার টেবিল</h1><nav><button id="t-home">🏠 হোম</button><button id="t-wrong">🔁 ভুল</button><button id="t-me">👤 প্রোফাইল</button></nav></header>
@@ -17,6 +17,7 @@
 <div id="prof" class="card"></div>
 <button id="auth" class="main">Google দিয়ে লগইন</button>
 <div class="card"><label for="theme">থিম</label><select id="theme"><option value="">ডিভাইস অনুযায়ী</option><option value="light">লাইট মোড</option><option value="dark">ডার্ক মোড</option></select></div>
+<div class="card"><label for="sound">সাউন্ড</label><select id="sound"><option value="">চালু</option><option value="off">বন্ধ</option></select></div>
 <a id="admin" class="card" href="admin.html" hidden>⚙️ অ্যাডমিন প্যানেল</a>
 </section>
 <script type="module">
@@ -34,6 +35,15 @@ const bn=n=>n.toLocaleString("bn-BD");
 const mix=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(p=>p[1]);
 const SUBJECTS=[["পদার্থবিজ্ঞান","⚛","#4f6df5"],["রসায়ন","⚗","#d9603a"],["উচ্চতর গণিত","∑","#8b4fd8"],["জীববিজ্ঞান","🧬","#1b8a5a"],["বাংলা","অ","#c93670"],["ইংরেজি","A","#137f96"],["আইসিটি","💻","#5c6b8a"],["সাধারণ জ্ঞান","🌍","#96700c"]];
 const K=["ক","খ","গ","ঘ"], GOAL=20;
+let ac, mute="", fx="";
+try{mute=localStorage.getItem("sound")||""}catch(e){}
+function play(...notes){
+  if(mute)return;
+  try{
+    ac=ac||new AudioContext();ac.resume();
+    notes.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.09;o.frequency.value=f;g.gain.setValueAtTime(.06,t);g.gain.exponentialRampToValueAtTime(.001,t+.15);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.16)});
+  }catch(e){}
+}
 const col=()=>F.collection(db,"questions");
 const day=(ago=0)=>new Date(Date.now()-ago*864e5).toLocaleDateString("en-CA");
 const blank=()=>({wrong:[],done:0,correct:0,by:{}});
@@ -176,6 +186,22 @@ function model(){
   const presets=add(el("div",null,"bar"),...Object.entries(PRESETS).map(([t,c])=>btn(t,()=>fill(c))));
   v.replaceChildren(el("h2","মডেল টেস্ট"),presets,...subs.map(x=>x[1]),ml,nl,total,b);fill(cfg);
 }
+const cache={};
+function setup(name){return async function screen(){
+  v.replaceChildren(el("p","লোড হচ্ছে…"));
+  try{
+    const all=cache[name]||(await F.getDocs(F.query(col(),F.where("subject","==",name)))).docs.map(d=>({id:d.id,...d.data()}));
+    if(stack[stack.length-1]!==screen)return;
+    if(!all.length)return v.replaceChildren(el("p","“"+name+"” বিষয়ে এখনো প্রশ্ন নেই।"));
+    cache[name]=all;
+    const pick=items=>{const s=el("select");items.forEach(([t,x])=>s.add(new Option(t,x)));return s};
+    const ch=pick([["সব অধ্যায়",""],...[...new Set(all.map(q=>q.chapter))].map(x=>[x,x])]);
+    const num=pick([10,25,50,100].map(x=>[bn(x)+"টি প্রশ্ন",x]));
+    const mode=pick([["অনুশীলন: সাথে সাথে উত্তর",""],["পরীক্ষা: শেষে ফলাফল","1"]]);
+    const neg=pick([["নেগেটিভ মার্ক নেই",0],["ভুলে ০.২৫ কাটা",.25],["ভুলে ০.৫ কাটা",.5]]);
+    v.replaceChildren(el("h2",name),ch,num,mode,neg,btn("শুরু করুন",()=>run(mix(all.filter(q=>!ch.value||q.chapter===ch.value)).slice(0,+num.value),!!mode.value,+neg.value),"main"));
+  }catch(e){v.replaceChildren(el("p","লোড করা যায়নি: "+(e.code||e.message)))}
+}}
 function run(list,exam,neg,secs){
   if(live){if(!confirm("চলমান পরীক্ষা বাতিল করবেন?"))return;live=0}
   clearInterval(timer);
@@ -206,7 +232,7 @@ function run(list,exam,neg,secs){
     save();
     const r=list.filter((q,k)=>picked[k]===q.answer).length, w=list.filter((q,k)=>picked[k]!=null&&picked[k]!==q.answer).length;
     result="প্রাপ্ত নম্বর: "+bn(r-w*neg)+" / "+bn(list.length)+"\nসঠিক "+bn(r)+", ভুল "+bn(w)+", বাদ "+bn(list.length-r-w);
-    i=0;if(stack[stack.length-1]===draw)paint();
+    i=0;play(523,659,784);if(stack[stack.length-1]===draw)paint();
   }
   function draw(){
     const q=list[i];tick();
@@ -220,7 +246,8 @@ function run(list,exam,neg,secs){
     }));
     const opts=q.options.map((o,j)=>{
       const cls=shown()?(j===q.answer?" ok":j===picked[i]?" no":""):(j===picked[i]?" sel":"");
-      return add(btn(null,()=>{if(shown())return;picked[i]=j;if(!exam){record(i);save()}draw()},"opt"+cls),el("i",K[j]),el("span",o+(shown()&&j===q.answer?" ✓":cls===" no"?" ✗":"")))});
+      const anim=fx&&(j===picked[i]?(shown()&&j!==q.answer?" shake":" pop"):"");
+      return add(btn(null,()=>{if(shown())return;picked[i]=j;if(!exam){record(i);save();j===q.answer?play(660,880):play(220)}else play(440);fx="pop";draw()},"opt"+cls+(anim||"")),el("i",K[j]),el("span",o+(shown()&&j===q.answer?" ✓":cls===" no"?" ✗":"")))});
     const prev=btn("← আগের প্রশ্ন",()=>{i--;draw()}),next=btn("পরের প্রশ্ন →",()=>{i++;draw()});
     prev.disabled=i===0;next.disabled=i===list.length-1;
     const dots=el("div",null,"dots");
@@ -228,6 +255,7 @@ function run(list,exam,neg,secs){
     v.replaceChildren(...(over?[el("div",result,"card")]:[]),add(el("div",null,"bar"),el("span","প্রশ্ন "+bn(i+1)+" / "+bn(list.length)),clock),el("div",q.q,"card"),...opts,
       ...(shown()&&q.explanation?[el("p","ব্যাখ্যা: "+q.explanation,"muted")]:[]),add(el("div",null,"bar"),prev,next),...extra,dots,
       ...(over?[]:[btn("শেষ করুন",()=>{if(confirm("শেষ করবেন?"))finish()},"main")]));
+    fx="";
   }
   go(draw);
   if(exam){live=stack.length-1;timer=setInterval(()=>{left=Math.max(0,Math.round((end-Date.now())/1000));tick();if(left<=0)finish()},1000)}
@@ -254,6 +282,8 @@ function account(){
   box.replaceChildren(view,el("div",user.email,"muted"),file,name,save,note);
 }
 setInterval(()=>{const w=$("wait");if(w&&remain())w.textContent=waitText()},30000);
+$("sound").value=mute;
+$("sound").onchange=e=>{mute=e.target.value;try{localStorage.setItem("sound",mute)}catch(x){}play(660,880)};
 $("theme").value=document.documentElement.dataset.theme||"";
 $("theme").onchange=e=>{const t=e.target.value;t?document.documentElement.dataset.theme=t:delete document.documentElement.dataset.theme;try{localStorage.setItem("theme",t)}catch(x){}};
 $("auth").onclick=()=>user?signOut(auth):signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>alert("লগইন হয়নি: "+e.code));
