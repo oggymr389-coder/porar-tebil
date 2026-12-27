@@ -7,10 +7,10 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
-<header><h1>📖 পড়ার টেবিল</h1><nav><button id="t-home">🏠 হোম</button><button id="t-wrong">🔁 ভুল</button><button id="t-me">👤 প্রোফাইল</button></nav></header>
+<header><h1><img class="nv" src="icon-192.png" alt="">পড়ার টেবিল</h1><nav><button id="t-home"><img class="nv" src="ic-home.png" alt="">হোম</button><button id="t-wrong"><img class="nv" src="ic-wrong.png" alt="">ভুল</button><button id="t-me"><img class="nv" src="ic-profile.png" alt="">প্রোফাইল</button></nav></header>
 <button id="back" class="back" hidden>← পিছনে</button>
 <main id="v">লোড হচ্ছে…</main>
 <section id="me" hidden>
@@ -44,6 +44,8 @@ function play(...notes){
     notes.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.09;o.frequency.value=f;g.gain.setValueAtTime(.06,t);g.gain.exponentialRampToValueAtTime(.001,t+.15);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.16)});
   }catch(e){}
 }
+const ico=(n,c)=>{const i=el("img",null,c||"ic");i.src="ic-"+n+".png";i.alt="";return i};
+const FILES=["physics","chemistry","math","biology","bangla","english","ict","gk"];
 const col=()=>F.collection(db,"questions");
 const day=(ago=0)=>new Date(Date.now()-ago*864e5).toLocaleDateString("en-CA");
 const blank=()=>({wrong:[],done:0,correct:0,by:{}});
@@ -55,6 +57,7 @@ try{P=JSON.parse(localStorage.getItem("progress"))||blank()}catch(e){}
 const stack=[home];
 function paint(){
   const f=stack[stack.length-1], me=f===account;
+  stopChat();stopChat=()=>{};
   v.hidden=me;$("me").hidden=!me;$("back").hidden=stack.length<2;
   [["t-home",home],["t-wrong",wrong],["t-me",account]].forEach(([id,s])=>$(id).toggleAttribute("aria-current",f===s));
   f();scrollTo(0,0);
@@ -92,11 +95,11 @@ function home(){
     name=name.normalize();
     const b=btn(null,()=>go(setup(name))), n=el("small","…"), m=el("span",null,"meter"), u=el("u"), t=P.by?.[name], pct=t?Math.round(t[1]*100/t[0]):0;
     b.style.setProperty("--c",color);u.style.width=pct+"%";m.append(u);
-    grid.append(add(b,el("i",icon),el("div",name),n,m));
+    grid.append(add(b,ico(FILES[SUBJECTS.findIndex(x=>x[0].normalize()===name)],"subic"),el("div",name),n,m));
     F.getCountFromServer(F.query(col(),F.where("subject","==",name))).then(r=>n.textContent=bn(r.data().count)+"টি প্রশ্ন"+(t?", সঠিক "+bn(pct)+"%":"")).catch(()=>n.textContent="গোনা যায়নি");
   });
   const tools=el("div",null,"grid");
-  [["📝 মডেল টেস্ট",model],["📊 দুর্বল অধ্যায়",report],["⭐ তারা দেওয়া প্রশ্ন",marked],["📐 সূত্র খাতা",formulas],["🏆 লিডার বোর্ড",board]].forEach(([t,f])=>tools.append(btn(t,()=>go(f))));
+  [["model","মডেল টেস্ট",model],["weak","দুর্বল অধ্যায়",report],["star","তারা দেওয়া প্রশ্ন",marked],["formula","সূত্র খাতা",formulas],["leader","লিডার বোর্ড",board],["community","কমিউনিটি",community]].forEach(([n,t,f])=>tools.append(add(btn(null,()=>go(f),"tool"),ico(n),el("span",t))));
   v.replaceChildren(top,hero,countdown(),tools,el("h2","বিষয়সমূহ"),grid);stats();
 }
 const byIds=async ids=>(await Promise.all(ids.map(id=>F.getDoc(F.doc(db,"questions",id))))).filter(d=>d.exists()).map(d=>({id:d.id,...d.data()}));
@@ -155,6 +158,35 @@ function board(){
   time.onchange=scope.onchange=show;
   v.replaceChildren(el("h2","লিডার বোর্ড"),time,scope,btn("📍 আমার স্থান বদলান",()=>set.hidden=!set.hidden),set,list);
   if(P.place)publish().then(()=>F.getDocs(F.collection(db,"board"))).then(s=>{rows=s.docs.map(d=>({id:d.id,...d.data()}));show()}).catch(e=>list.textContent="লোড করা যায়নি: "+e.code);
+}
+/* কমিউনিটি: বার্তা ও ছবি এত ঘণ্টা পর মুছে যায় (Rules-এও একই সংখ্যা রাখুন) */
+const HOURS=24;
+let stopChat=()=>{};
+function community(){
+  if(!user)return v.replaceChildren(el("h2","কমিউনিটি"),el("p","কথা বলতে প্রোফাইল থেকে লগইন করুন।"));
+  const list=el("div","লোড হচ্ছে…"),text=el("textarea"),file=el("input"),ref=F.collection(db,"chat");
+  text.rows=3;text.maxLength=1000;text.placeholder="প্রশ্ন বা উত্তর লিখুন";file.type="file";file.accept="image/*";
+  const shrink=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1000/Math.max(i.width,i.height)),c=el("canvas");c.width=i.width*k;c.height=i.height*k;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(i.src);ok(c.toDataURL("image/jpeg",.7))};i.onerror=no;i.src=URL.createObjectURL(f)});
+  const send=btn("পাঠান",async()=>{
+    send.disabled=true;
+    try{
+      const img=file.files[0]?await shrink(file.files[0]):"";
+      if(img.length>700000)alert("ছবিটি অনেক বড়। ছোট অংশ কেটে দিন।");
+      else if(text.value.trim()||img){await F.addDoc(ref,{uid:user.uid,name:myName().slice(0,60),text:text.value.trim(),img,at:F.serverTimestamp()});text.value="";file.value=""}
+    }catch(e){alert("পাঠানো যায়নি: "+(e.code||"ছবিটি পড়া যায়নি"))}
+    send.disabled=false},"main");
+  v.replaceChildren(el("h2","কমিউনিটি"),el("p","বার্তা ও ছবি "+bn(HOURS)+" ঘণ্টা পর মুছে যায়।","muted"),text,file,send,list);
+  const cutoff=()=>new Date(Date.now()-HOURS*36e5);
+  const admin=user.email?.toLowerCase()===ADMIN_EMAIL.toLowerCase();
+  F.getDocs(F.query(ref,F.where("at","<",cutoff()),F.limit(20))).then(s=>s.docs.forEach(d=>F.deleteDoc(d.ref).catch(()=>{}))).catch(()=>{});
+  stopChat=F.onSnapshot(F.query(ref,F.orderBy("at","desc"),F.limit(30)),s=>{
+    const items=s.docs.map(d=>({d,m:d.data({serverTimestamps:"estimate"})})).filter(x=>x.m.at&&x.m.at.toDate()>cutoff());
+    list.replaceChildren(...(items.length?items.map(({d,m})=>{
+      const c=el("div",null,"card");add(c,el("b",m.name),el("span"," "+m.at.toDate().toLocaleString("bn-BD",{hour:"numeric",minute:"2-digit",day:"numeric",month:"short"}),"muted"),el("div",m.text));
+      if(m.img){const i=el("img");i.src=m.img;i.alt="পাঠানো ছবি";i.style.cssText="max-width:100%;border-radius:10px";c.append(i)}
+      if(m.uid===user.uid||admin)c.append(btn("মুছুন",()=>{if(confirm("মুছবেন?"))F.deleteDoc(d.ref).catch(e=>alert(e.code))},"back"));
+      return c}):[el("p","এখনো কোনো বার্তা নেই।")]));
+  },e=>list.textContent="লোড করা যায়নি: "+e.code);
 }
 /* ভর্তি পরীক্ষার তারিখ: বিজ্ঞপ্তি বদলালে এখানে বদলান */
 const EXAMS=[["কুয়েট","2027-01-08"],["বুয়েট","2027-01-16"],["রুয়েট","2027-01-28"],["জিএসটি ‘এ’ ইউনিট","2027-03-27"]];

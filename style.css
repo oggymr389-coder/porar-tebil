@@ -46,3 +46,11 @@ nav button{flex:1}}
 .meter{display:block;height:6px;border-radius:9px;background:var(--border);margin-top:8px}.meter u{display:block;height:100%;border-radius:9px;background:var(--c)}
 .back{width:auto}
 @media(min-width:900px){body{max-width:1040px;padding-left:200px}header{display:block;margin:0;padding:0;border:0;position:static}header h1{display:none}nav{position:fixed;left:max(12px,calc(50% - 510px));top:20px;flex-direction:column;width:170px}nav button{text-align:left}}
+@media(prefers-reduced-motion:no-preference){
+button{transition:transform .1s}button:active:not(:disabled){transform:scale(.97)}
+.pop{animation:pop .25s}.shake{animation:shake .3s}
+@keyframes pop{50%{transform:scale(1.03)}}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}}
+.nv{width:24px;height:24px;border-radius:6px;vertical-align:-6px;margin-right:6px}
+.subic{display:block;width:44px;height:44px}
+.grid .tool{display:flex;align-items:center;gap:10px}.tool .ic{width:36px;height:36px;flex:none}
