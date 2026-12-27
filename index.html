@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header><h1><img class="nv" src="icon-192.png" alt="">পড়ার টেবিল</h1><nav><button id="t-home"><img class="nv" src="ic-home.png" alt="">হোম</button><button id="t-wrong"><img class="nv" src="ic-wrong.png" alt="">ভুল</button><button id="t-me"><img class="nv" src="ic-profile.png" alt="">প্রোফাইল</button></nav></header>
@@ -53,11 +53,19 @@ const store=()=>{try{localStorage.setItem("progress",JSON.stringify(P))}catch(e)
 let P=blank(), user=null, profile=null, timer, live=0;
 try{P=JSON.parse(localStorage.getItem("progress"))||blank()}catch(e){}
 
+/* অ্যাপের নিজস্ব নিশ্চিতকরণ বক্স */
+const ask=(msg,yes)=>new Promise(done=>{
+  const d=el("dialog",null,"ask");
+  add(d,el("p",msg),add(el("div",null,"bar"),btn("না",()=>d.close()),btn(yes,()=>d.close("yes"),"main")));
+  d.onclose=()=>{d.remove();done(d.returnValue==="yes")};
+  document.body.append(d);d.showModal();
+});
+const closeAsk=()=>document.querySelectorAll("dialog.ask").forEach(d=>d.close());
 /* পাতা বদল ও ব্যাক বাটন */
 const stack=[home];
 function paint(){
   const f=stack[stack.length-1], me=f===account;
-  stopChat();stopChat=()=>{};
+  stopChat();stopChat=()=>{};closeAsk();
   v.hidden=me;$("me").hidden=!me;$("back").hidden=stack.length<2;
   [["t-home",home],["t-wrong",wrong],["t-me",account]].forEach(([id,s])=>$(id).toggleAttribute("aria-current",f===s));
   f();scrollTo(0,0);
@@ -258,7 +266,7 @@ function model(){
     P.model={n:Object.fromEntries(want),min:+min.value,neg:+neg.value};store();if(user)F.setDoc(F.doc(db,"users",user.uid),P).catch(e=>console.warn(e));
     b.disabled=true;
     try{
-      const list=(await Promise.all(want.map(async([n,c])=>mix((await F.getDocs(F.query(col(),F.where("subject","==",n)))).docs.map(d=>({id:d.id,...d.data()}))).slice(0,c)))).flat();
+      const list=(await Promise.all(want.map(async([n,c])=>pick((await F.getDocs(F.query(col(),F.where("subject","==",n)))).docs.map(d=>({id:d.id,...d.data()})),c)))).flat();
       if(!list.length)alert("এখনো প্রশ্ন নেই।");
       else if(list.length===all||confirm("প্রশ্ন আছে মাত্র "+bn(list.length)+"টি। সময় আনুপাতিক হারে কমবে। শুরু করবেন?"))run(list,true,P.model.neg,Math.round(P.model.min*60*list.length/all));
     }catch(e){alert("লোড করা যায়নি: "+e.code)}
@@ -267,6 +275,16 @@ function model(){
   v.replaceChildren(el("h2","মডেল টেস্ট"),presets,...subs.map(x=>x[1]),ml,nl,total,b);fill(cfg);
 }
 const cache={};
+/* প্রশ্ন বাছাই: না-দেখা → স্কিপ → ভুল → সঠিক। P.seen: id → 0 স্কিপ, 1 ভুল, 2 সঠিক; শেষে দেখাটা তালিকার শেষে থাকে */
+const seenMap=()=>{try{return JSON.parse(P.seen||"{}")}catch(e){return{}}};
+function mark(id,code){const m=seenMap(),old=m[id];delete m[id];m[id]=code??old??0;P.seen=JSON.stringify(m)}
+function pick(list,n){
+  const m=seenMap(),wrongIds=new Set(P.wrong),age=Object.fromEntries(Object.keys(m).map((id,k)=>[id,k]));
+  const rank=q=>{const c=m[q.id]??(wrongIds.has(q.id)?1:null);return c==null?0:c+1};
+  return mix(mix(list).sort((a,b)=>rank(a)-rank(b)||(age[a.id]??-1)-(age[b.id]??-1)).slice(0,n));
+}
+let syncLater;
+const sync=()=>{clearTimeout(syncLater);syncLater=setTimeout(()=>{if(user)F.setDoc(F.doc(db,"users",user.uid),P).catch(e=>console.warn(e))},5000)};
 function setup(name){return async function screen(){
   v.replaceChildren(el("p","লোড হচ্ছে…"));
   try{
@@ -279,7 +297,7 @@ function setup(name){return async function screen(){
     const num=pick([10,25,50,100].map(x=>[bn(x)+"টি প্রশ্ন",x]));
     const mode=pick([["অনুশীলন: সাথে সাথে উত্তর",""],["পরীক্ষা: শেষে ফলাফল","1"]]);
     const neg=pick([["নেগেটিভ মার্ক নেই",0],["ভুলে ০.২৫ কাটা",.25],["ভুলে ০.৫ কাটা",.5]]);
-    v.replaceChildren(el("h2",name),ch,num,mode,neg,btn("শুরু করুন",()=>run(mix(all.filter(q=>!ch.value||q.chapter===ch.value)).slice(0,+num.value),!!mode.value,+neg.value),"main"));
+    v.replaceChildren(el("h2",name),ch,num,mode,neg,btn("শুরু করুন",()=>run(pick(all.filter(q=>!ch.value||q.chapter===ch.value),+num.value),!!mode.value,+neg.value),"main"));
   }catch(e){v.replaceChildren(el("p","লোড করা যায়নি: "+(e.code||e.message)))}
 }}
 function run(list,exam,neg,secs){
@@ -293,6 +311,7 @@ function run(list,exam,neg,secs){
   function record(k){
     const q=list[k],right=picked[k]===q.answer;
     if(picked[k]==null)return;
+    mark(q.id,right?2:1);
     const s=new Set(P.wrong),r=P.srs=P.srs||{};
     if(!right){s.add(q.id);r[q.id]={s:0,d:day(-1)}}
     else if(s.has(q.id)&&(!r[q.id]||r[q.id].d<=day())){
@@ -307,7 +326,7 @@ function run(list,exam,neg,secs){
   }
   function save(){store();if(user)F.setDoc(F.doc(db,"users",user.uid),P).catch(e=>alert("অগ্রগতি সেভ হয়নি: "+e.code));publish().catch(e=>console.warn(e))}
   function finish(){
-    if(over)return;over=true;live=0;clearInterval(timer);
+    if(over)return;closeAsk();over=true;live=0;clearInterval(timer);
     if(exam)list.forEach((q,k)=>record(k));
     save();
     const r=list.filter((q,k)=>picked[k]===q.answer).length, w=list.filter((q,k)=>picked[k]!=null&&picked[k]!==q.answer).length;
@@ -316,6 +335,7 @@ function run(list,exam,neg,secs){
   }
   function draw(){
     const q=list[i];tick();
+    if(!over){mark(q.id);store();sync()}
     const note=P.marks?.[q.id];
     const extra=[btn(note!=null?"★ তারা সরান":"☆ তারা দিন",()=>{P.marks=P.marks||{};if(note==null)P.marks[q.id]="";else if(!note||confirm("নোটও মুছে যাবে। সরাবেন?"))delete P.marks[q.id];save();draw()})];
     if(note!=null&&shown()||note!=null&&!exam){const t=el("textarea");t.value=note;t.placeholder="মনে রাখার কৌশল লিখুন";t.onchange=()=>{P.marks[q.id]=t.value;save()};extra.push(t)}
@@ -329,12 +349,15 @@ function run(list,exam,neg,secs){
       const anim=fx&&(j===picked[i]?(shown()&&j!==q.answer?" shake":" pop"):"");
       return add(btn(null,()=>{if(shown())return;picked[i]=j;if(!exam){record(i);save();j===q.answer?play(660,880):play(220)}else play(440);fx="pop";draw()},"opt"+cls+(anim||"")),el("i",K[j]),el("span",o+(shown()&&j===q.answer?" ✓":cls===" no"?" ✗":"")))});
     const prev=btn("← আগের প্রশ্ন",()=>{i--;draw()}),next=btn("পরের প্রশ্ন →",()=>{i++;draw()});
-    prev.disabled=i===0;next.disabled=i===list.length-1;
+    prev.disabled=i===0;next.hidden=i===list.length-1;
     const dots=el("div",null,"dots");
-    list.forEach((x,k)=>dots.append(btn(bn(k+1),()=>{i=k;draw()},(picked[k]!=null?"done":"")+(k===i?" now":""))));
+    list.forEach((x,k)=>dots.append(btn(bn(k+1),()=>{i=k;draw()},(picked[k]==null?"":over||!exam?(picked[k]===x.answer?"right":"wrong"):"done")+(k===i?" now":""))));
     v.replaceChildren(...(over?[el("div",result,"card")]:[]),add(el("div",null,"bar"),el("span","প্রশ্ন "+bn(i+1)+" / "+bn(list.length)),clock),el("div",q.q,"card"),...opts,
       ...(shown()&&q.explanation?[el("p","ব্যাখ্যা: "+q.explanation,"muted")]:[]),add(el("div",null,"bar"),prev,next),...extra,dots,
-      ...(over?[]:[btn("শেষ করুন",()=>{if(confirm("শেষ করবেন?"))finish()},"main")]));
+      ...(over?[]:[btn("শেষ করুন",async()=>{
+        const rest=list.filter((x,k)=>picked[k]==null).length;
+        if(await ask("শেষ করবেন?"+(rest?"\n"+bn(rest)+"টি প্রশ্নের উত্তর দেওয়া বাকি।":""),"শেষ করুন"))finish()},"main")]));
+    const now=dots.children[i];dots.scrollLeft=now.offsetLeft-(dots.clientWidth-now.offsetWidth)/2;
     fx="";
   }
   go(draw);
