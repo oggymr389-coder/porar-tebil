@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>প্রশ্নব্যাঙ্ক অ্যাডমিন</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p><a href="index.html">← প্র্যাকটিস পেজ</a></p>
+<h1>প্রশ্নব্যাঙ্ক</h1>
+<button id="login" class="main">Google দিয়ে লগইন</button>
+<div id="area" hidden>
+<p class="muted">প্রতিটি প্রশ্নের মাঝে ফাঁকা লাইন রাখতে পারেন। বিষয় ও অধ্যায় না লিখলে আগেরটাই ধরা হবে।</p>
+<textarea id="text" rows="12" placeholder="বিষয়: …&#10;অধ্যায়: …&#10;প্রশ্ন: …&#10;ক) …&#10;খ) …&#10;গ) …&#10;ঘ) …&#10;উত্তর: খ&#10;ব্যাখ্যা: …"></textarea>
+<button id="save" class="main">সেভ করুন</button>
+<p id="msg"></p>
+<input id="find" placeholder="প্রশ্ন খুঁজুন">
+<div id="list"></div>
+</div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import * as F from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js";
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=F.getFirestore(app);
+const $=id=>document.getElementById(id), N=s=>s.normalize();
+const K=["ক","খ","গ","ঘ"];
+let all=[],editing=null;
+function parse(src){
+  const out=[];let subject="",chapter="",q=null,last="";
+  for(const line of N(src).split("\n").map(s=>s.trim()).filter(Boolean)){
+    let m;
+    if(m=line.match(new RegExp("^"+N("বিষয়")+"\\s*[:ঃ]\\s*(.*)"))){subject=m[1];last=""}
+    else if(m=line.match(new RegExp("^"+N("অধ্যায়")+"\\s*[:ঃ]\\s*(.*)"))){chapter=m[1];last=""}
+    else if(m=line.match(/^প্রশ্ন\s*[:ঃ]\s*(.*)/)){q={subject,chapter,q:m[1],options:[],answer:-1,explanation:""};out.push(q);last="q"}
+    else if(q&&(m=line.match(/^([কখগঘ])\s*[).।]\s*(.*)/))){q.options[K.indexOf(m[1])]=m[2];last=""}
+    else if(q&&(m=line.match(/^উত্তর\s*[:ঃ]\s*([কখগঘ])/))){q.answer=K.indexOf(m[1]);last=""}
+    else if(q&&(m=line.match(/^ব্যাখ্যা\s*[:ঃ]\s*(.*)/))){q.explanation=m[1];last="explanation"}
+    else if(q&&last)q[last]+="\n"+line;
+    else throw new Error("এই লাইনটি বোঝা যায়নি: "+line);
+  }
+  out.forEach((x,i)=>{if(!x.subject||!x.chapter||!x.q||x.options.filter(Boolean).length!==4||x.answer<0)throw new Error((i+1)+" নম্বর প্রশ্ন অসম্পূর্ণ।")});
+  return out;
+}
+const toText=x=>`বিষয়: ${x.subject}\nঅধ্যায়: ${x.chapter}\nপ্রশ্ন: ${x.q}\n${x.options.map((o,i)=>K[i]+") "+o).join("\n")}\nউত্তর: ${K[x.answer]}\nব্যাখ্যা: ${x.explanation}`;
+function show(){
+  $("list").replaceChildren(...all.filter(x=>x.q.includes($("find").value)).map(x=>{
+    const c=document.createElement("div");c.className="card";c.textContent=x.subject+" / "+x.chapter+"\n"+x.q;
+    const e=document.createElement("button");e.textContent="সম্পাদনা";
+    e.onclick=()=>{editing=x.id;$("text").value=toText(x);$("save").textContent="পরিবর্তন সেভ করুন";scrollTo(0,0)};
+    const d=document.createElement("button");d.textContent="মুছুন";
+    d.onclick=async()=>{if(!confirm("প্রশ্নটি মুছবেন?"))return;try{await F.deleteDoc(F.doc(db,"questions",x.id));await load()}catch(err){$("msg").textContent="মোছা যায়নি: "+err.code}};
+    c.append(e,d);return c}));
+}
+async function load(){const s=await F.getDocs(F.collection(db,"questions"));all=s.docs.map(d=>({id:d.id,...d.data()}));show()}
+$("find").oninput=show;
+$("save").onclick=async()=>{
+  $("save").disabled=true;
+  try{
+    const qs=parse($("text").value);
+    if(!qs.length)throw new Error("কোনো প্রশ্ন পাওয়া যায়নি।");
+    if(editing&&qs.length!==1)throw new Error("সম্পাদনার সময় একটি প্রশ্নই রাখুন।");
+    if(qs.length>400)throw new Error("একবারে সর্বোচ্চ ৪০০টি প্রশ্ন দিন।");
+    const b=F.writeBatch(db);
+    qs.forEach(x=>b.set(editing?F.doc(db,"questions",editing):F.doc(F.collection(db,"questions")),x));
+    await b.commit();
+    editing=null;$("text").value="";$("save").textContent="সেভ করুন";$("msg").textContent=qs.length+"টি প্রশ্ন সেভ হয়েছে।";
+    await load();
+  }catch(e){$("msg").textContent="সেভ হয়নি: "+(e.code||e.message)}
+  $("save").disabled=false;
+};
+$("login").onclick=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>alert(e.code));
+onAuthStateChanged(auth,u=>{
+  if(u&&u.email.toLowerCase()!==ADMIN_EMAIL.toLowerCase()){alert("এই ইমেইল অ্যাডমিন নয়।");signOut(auth);return}
+  $("login").hidden=!!u;$("area").hidden=!u;if(u)load().catch(e=>$("msg").textContent="তালিকা আনা যায়নি: "+e.code);
+});
+</script>
+</body>
+</html>
