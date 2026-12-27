@@ -12,13 +12,14 @@
 <h1>পড়ার টেবিল</h1>
 <p class="muted">গুচ্ছ ভর্তি প্রস্তুতি, বিজ্ঞান বিভাগ</p>
 <p id="stats" class="muted"></p>
+<p><a id="admin" href="admin.html" hidden>⚙️ অ্যাডমিন প্যানেল (প্রশ্ন যোগ করুন)</a></p>
 <main id="v">লোড হচ্ছে…</main>
 <button id="auth">Google দিয়ে লগইন</button>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import * as F from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js";
+import { firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js";
 const app=initializeApp(firebaseConfig), db=F.getFirestore(app), auth=getAuth(app), v=document.getElementById("v");
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
 const btn=(x,f,c)=>{const b=el("button",x,c);b.type="button";b.onclick=f;return b};
@@ -40,7 +41,7 @@ const mark=(id,bad)=>{const s=new Set(P.wrong);bad?s.add(id):s.delete(id);P.wron
 const ab=document.getElementById("auth");
 ab.onclick=()=>user?signOut(auth):signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>alert("লগইন হয়নি: "+e.code));
 onAuthStateChanged(auth,async u=>{
-  const was=user; user=u; ab.textContent=u?"লগআউট ("+u.email+")":"Google দিয়ে লগইন";
+  const was=user; user=u; document.getElementById("admin").hidden=u?.email?.toLowerCase()!==ADMIN_EMAIL.toLowerCase(); ab.textContent=u?"লগআউট ("+u.email+")":"Google দিয়ে লগইন";
   if(u){try{const d=await F.getDoc(F.doc(db,"users",u.uid));if(d.exists()){P=d.data();try{localStorage.setItem("progress",JSON.stringify(P))}catch(e){}stats()}else save()}catch(e){alert("অগ্রগতি আনা যায়নি: "+e.code)}}
   else if(was){P=blank();save()}
 });
