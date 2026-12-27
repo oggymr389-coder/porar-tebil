@@ -266,7 +266,7 @@ function model(){
     P.model={n:Object.fromEntries(want),min:+min.value,neg:+neg.value};store();if(user)F.setDoc(F.doc(db,"users",user.uid),P).catch(e=>console.warn(e));
     b.disabled=true;
     try{
-      const list=(await Promise.all(want.map(async([n,c])=>pick((await F.getDocs(F.query(col(),F.where("subject","==",n)))).docs.map(d=>({id:d.id,...d.data()})),c)))).flat();
+      const list=(await Promise.all(want.map(async([n,c])=>chooseQuestions((await F.getDocs(F.query(col(),F.where("subject","==",n)))).docs.map(d=>({id:d.id,...d.data()})),c)))).flat();
       if(!list.length)alert("এখনো প্রশ্ন নেই।");
       else if(list.length===all||confirm("প্রশ্ন আছে মাত্র "+bn(list.length)+"টি। সময় আনুপাতিক হারে কমবে। শুরু করবেন?"))run(list,true,P.model.neg,Math.round(P.model.min*60*list.length/all));
     }catch(e){alert("লোড করা যায়নি: "+e.code)}
@@ -278,7 +278,7 @@ const cache={};
 /* প্রশ্ন বাছাই: না-দেখা → স্কিপ → ভুল → সঠিক। P.seen: id → 0 স্কিপ, 1 ভুল, 2 সঠিক; শেষে দেখাটা তালিকার শেষে থাকে */
 const seenMap=()=>{try{return JSON.parse(P.seen||"{}")}catch(e){return{}}};
 function mark(id,code){const m=seenMap(),old=m[id];delete m[id];m[id]=code??old??0;P.seen=JSON.stringify(m)}
-function pick(list,n){
+function chooseQuestions(list,n){
   const m=seenMap(),wrongIds=new Set(P.wrong),age=Object.fromEntries(Object.keys(m).map((id,k)=>[id,k]));
   const rank=q=>{const c=m[q.id]??(wrongIds.has(q.id)?1:null);return c==null?0:c+1};
   return mix(mix(list).sort((a,b)=>rank(a)-rank(b)||(age[a.id]??-1)-(age[b.id]??-1)).slice(0,n));
@@ -297,7 +297,7 @@ function setup(name){return async function screen(){
     const num=pick([10,25,50,100].map(x=>[bn(x)+"টি প্রশ্ন",x]));
     const mode=pick([["অনুশীলন: সাথে সাথে উত্তর",""],["পরীক্ষা: শেষে ফলাফল","1"]]);
     const neg=pick([["নেগেটিভ মার্ক নেই",0],["ভুলে ০.২৫ কাটা",.25],["ভুলে ০.৫ কাটা",.5]]);
-    v.replaceChildren(el("h2",name),ch,num,mode,neg,btn("শুরু করুন",()=>run(pick(all.filter(q=>!ch.value||q.chapter===ch.value),+num.value),!!mode.value,+neg.value),"main"));
+    v.replaceChildren(el("h2",name),ch,num,mode,neg,btn("শুরু করুন",()=>run(chooseQuestions(all.filter(q=>!ch.value||q.chapter===ch.value),+num.value),!!mode.value,+neg.value),"main"));
   }catch(e){v.replaceChildren(el("p","লোড করা যায়নি: "+(e.code||e.message)))}
 }}
 function run(list,exam,neg,secs){
