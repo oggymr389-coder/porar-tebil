@@ -35,3 +35,14 @@ a.card{display:block;text-decoration:none}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--border);padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
 nav button{flex:1}}
 @media(min-width:900px){body{max-width:860px}.grid{grid-template-columns:repeat(4,1fr)}}
+.top{display:flex;justify-content:space-between;align-items:center}
+.av{width:44px;height:44px;border-radius:50%;object-fit:cover;background:var(--accent);color:var(--on);display:inline-grid;place-items:center}
+.big{width:96px;height:96px;font-size:40px}
+.hero{display:flex;gap:16px;align-items:center}
+.ring{flex:none;width:86px;height:86px;border-radius:50%;display:grid;place-items:center}
+.ring b{width:66px;height:66px;border-radius:50%;background:var(--accent);display:grid;place-items:center;font-size:1rem}
+.grid button{border-top-width:1px}
+.grid i{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:var(--c);color:#fff;font-style:normal}
+.meter{display:block;height:6px;border-radius:9px;background:var(--border);margin-top:8px}.meter u{display:block;height:100%;border-radius:9px;background:var(--c)}
+.back{width:auto}
+@media(min-width:900px){body{max-width:1040px;padding-left:200px}header{display:block;margin:0;padding:0;border:0;position:static}header h1{display:none}nav{position:fixed;left:max(12px,calc(50% - 510px));top:20px;flex-direction:column;width:170px}nav button{text-align:left}}

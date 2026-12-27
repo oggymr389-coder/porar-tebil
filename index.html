@@ -3,94 +3,117 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>পড়ার টেবিল | এমসিকিউ প্র্যাকটিস</title>
+<title>পড়ার টেবিল</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
-<header><h1>📖 পড়ার টেবিল</h1>
-<nav><button id="t-home" aria-current="page">🏠 হোম</button><button id="t-me">👤 প্রোফাইল</button></nav></header>
-<section id="home">
-<div class="hero"><b>গুচ্ছ ভর্তি প্রস্তুতি</b><br>বিজ্ঞান বিভাগ<p id="stats"></p></div>
+<header><h1>📖 পড়ার টেবিল</h1><nav><button id="t-home">🏠 হোম</button><button id="t-wrong">🔁 ভুল</button><button id="t-me">👤 প্রোফাইল</button></nav></header>
+<button id="back" class="back" hidden>← পিছনে</button>
 <main id="v">লোড হচ্ছে…</main>
-</section>
 <section id="me" hidden>
-<div class="card"><b id="who">অতিথি</b><button id="auth" class="main">Google দিয়ে লগইন</button></div>
-<div class="card"><label for="theme">থিম</label>
-<select id="theme"><option value="">ডিভাইস অনুযায়ী</option><option value="light">লাইট মোড</option><option value="dark">ডার্ক মোড</option></select></div>
-<a id="admin" class="card" href="admin.html" hidden>⚙️ অ্যাডমিন প্যানেল (প্রশ্ন যোগ করুন)</a>
+<div id="prof" class="card"></div>
+<button id="auth" class="main">Google দিয়ে লগইন</button>
+<div class="card"><label for="theme">থিম</label><select id="theme"><option value="">ডিভাইস অনুযায়ী</option><option value="light">লাইট মোড</option><option value="dark">ডার্ক মোড</option></select></div>
+<a id="admin" class="card" href="admin.html" hidden>⚙️ অ্যাডমিন প্যানেল</a>
 </section>
-<script>
-(()=>{const $=id=>document.getElementById(id);
-const show=me=>{$("home").hidden=me;$("me").hidden=!me;$("t-home").toggleAttribute("aria-current",!me);$("t-me").toggleAttribute("aria-current",me);scrollTo(0,0)};
-$("t-home").onclick=()=>show(false);$("t-me").onclick=()=>show(true);
-$("theme").value=document.documentElement.dataset.theme||"";
-$("theme").onchange=e=>{const t=e.target.value;t?document.documentElement.dataset.theme=t:delete document.documentElement.dataset.theme;try{localStorage.setItem("theme",t)}catch(x){}};
-})();
-</script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import * as F from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js";
-const app=initializeApp(firebaseConfig), db=F.getFirestore(app), auth=getAuth(app), v=document.getElementById("v");
+const app=initializeApp(firebaseConfig), db=F.getFirestore(app), auth=getAuth(app);
+const $=id=>document.getElementById(id), v=$("v");
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const add=(p,...k)=>{p.append(...k);return p};
 const btn=(x,f,c)=>{const b=el("button",x,c);b.type="button";b.onclick=f;return b};
 const bn=n=>n.toLocaleString("bn-BD");
 const mix=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(p=>p[1]);
-const SUBJECTS=["পদার্থবিজ্ঞান","রসায়ন","উচ্চতর গণিত","জীববিজ্ঞান","বাংলা","ইংরেজি","আইসিটি","সাধারণ জ্ঞান"].map(x=>x.normalize());
-const K=["ক","খ","গ","ঘ"];
-const read=()=>{try{return JSON.parse(localStorage.getItem("progress"))}catch(e){return null}};
-const blank=()=>({wrong:[],done:0,correct:0,by:{}});
-let P=read()||blank(), user=null;
-const stats=()=>document.getElementById("stats").textContent="উত্তর দিয়েছেন "+bn(P.done)+"টি, সঠিক "+bn(P.done?Math.round(P.correct*100/P.done):0)+"%";
-function save(){
-  try{localStorage.setItem("progress",JSON.stringify(P))}catch(e){}
-  if(user)F.setDoc(F.doc(db,"users",user.uid),P).catch(e=>alert("অগ্রগতি সেভ হয়নি: "+e.code));
-  stats();
-}
-const wrong=()=>P.wrong;
-const mark=(id,bad)=>{const s=new Set(P.wrong);bad?s.add(id):s.delete(id);P.wrong=[...s]};
-const ab=document.getElementById("auth");
-ab.onclick=()=>user?signOut(auth):signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>alert("লগইন হয়নি: "+e.code));
-onAuthStateChanged(auth,async u=>{
-  const was=user; user=u; document.getElementById("admin").hidden=u?.email?.toLowerCase()!==ADMIN_EMAIL.toLowerCase(); ab.textContent=u?"লগআউট":"Google দিয়ে লগইন"; document.getElementById("who").textContent=u?(u.displayName||"")+" ("+u.email+")":"অতিথি";
-  if(u){try{const d=await F.getDoc(F.doc(db,"users",u.uid));if(d.exists()){P=d.data();try{localStorage.setItem("progress",JSON.stringify(P))}catch(e){}stats()}else save()}catch(e){alert("অগ্রগতি আনা যায়নি: "+e.code)}}
-  else if(was){P=blank();save()}
-});
-stats();
+const SUBJECTS=[["পদার্থবিজ্ঞান","⚛","#4f6df5"],["রসায়ন","⚗","#d9603a"],["উচ্চতর গণিত","∑","#8b4fd8"],["জীববিজ্ঞান","🧬","#1b8a5a"],["বাংলা","অ","#c93670"],["ইংরেজি","A","#137f96"],["আইসিটি","💻","#5c6b8a"],["সাধারণ জ্ঞান","🌍","#96700c"]];
+const K=["ক","খ","গ","ঘ"], GOAL=20;
 const col=()=>F.collection(db,"questions");
-let timer;
-const fail=e=>v.replaceChildren(el("p","লোড করা যায়নি: "+(e.code||e.message)),btn("আবার চেষ্টা করুন",home,"main"));
-async function home(){
-  clearInterval(timer);
+const day=(ago=0)=>new Date(Date.now()-ago*864e5).toLocaleDateString("en-CA");
+const blank=()=>({wrong:[],done:0,correct:0,by:{}});
+const store=()=>{try{localStorage.setItem("progress",JSON.stringify(P))}catch(e){}};
+let P=blank(), user=null, profile=null, timer, live=0;
+try{P=JSON.parse(localStorage.getItem("progress"))||blank()}catch(e){}
+
+/* পাতা বদল ও ব্যাক বাটন */
+const stack=[home];
+function paint(){
+  const f=stack[stack.length-1], me=f===account;
+  v.hidden=me;$("me").hidden=!me;$("back").hidden=stack.length<2;
+  [["t-home",home],["t-wrong",wrong],["t-me",account]].forEach(([id,s])=>$(id).toggleAttribute("aria-current",f===s));
+  f();scrollTo(0,0);
+}
+function go(f){if(stack[stack.length-1]===f)return;stack.push(f);history.pushState({d:stack.length-1},"");paint()}
+addEventListener("popstate",e=>{
+  const d=Math.min(e.state?.d||0,stack.length-1);
+  if(live&&d<live){if(!confirm("পরীক্ষা ছেড়ে যাবেন?")){history.pushState({d:stack.length-1},"");return}live=0;clearInterval(timer)}
+  stack.length=d+1;paint();
+});
+history.replaceState({d:0},"");
+$("back").onclick=()=>history.back();
+$("t-home").onclick=()=>{if(stack.length>1)history.go(1-stack.length)};
+$("t-wrong").onclick=()=>go(wrong);$("t-me").onclick=()=>go(account);
+
+function avatar(c){
+  const src=profile?.pic||user?.photoURL;
+  if(!src)return el("span","👤","av "+(c||""));
+  const i=el("img",null,"av "+(c||""));i.src=src;i.alt="প্রোফাইল ছবি";return i;
+}
+const myName=()=>profile?.name||user?.displayName||"অতিথি";
+function stats(){
+  const h=$("hero");if(!h)return;
+  const n=P.day===day()?P.today:0, streak=P.day===day()||P.day===day(1)?P.streak:0;
+  const ring=el("div",null,"ring");ring.style.background="conic-gradient(#ffc83d "+Math.min(100,n*100/GOAL)+"%,#ffffff55 0)";
+  ring.append(el("b",bn(n)+"/"+bn(GOAL)));
+  const t=el("div");add(t,el("b","আজকের লক্ষ্য"),el("div",n>=GOAL?"লক্ষ্য পূরণ হয়েছে 🎉":"আর "+bn(GOAL-n)+"টি বাকি"),el("div","🔥 টানা "+bn(streak||0)+" দিন"));
+  h.replaceChildren(ring,t);
+}
+function home(){
+  const top=add(el("div",null,"top"),add(el("div"),el("div","স্বাগতম"),el("b",myName())),add(btn(null,()=>go(account),"back"),avatar()));
+  const hero=el("div",null,"hero");hero.id="hero";
   const grid=el("div",null,"grid");
-  SUBJECTS.forEach(name=>{
-    const b=btn(name,()=>setup(name).catch(fail)), n=el("small","…");b.append(n);grid.append(b);
-    F.getCountFromServer(F.query(col(),F.where("subject","==",name))).then(r=>{const t=P.by?.[name];n.textContent=bn(r.data().count)+"টি প্রশ্ন"+(t?", সঠিক "+bn(Math.round(t[1]*100/t[0]))+"%":"")}).catch(()=>n.textContent="গোনা যায়নি");
+  SUBJECTS.forEach(([name,icon,color])=>{
+    name=name.normalize();
+    const b=btn(null,()=>go(setup(name))), n=el("small","…"), m=el("span",null,"meter"), u=el("u"), t=P.by?.[name], pct=t?Math.round(t[1]*100/t[0]):0;
+    b.style.setProperty("--c",color);u.style.width=pct+"%";m.append(u);
+    grid.append(add(b,el("i",icon),el("div",name),n,m));
+    F.getCountFromServer(F.query(col(),F.where("subject","==",name))).then(r=>n.textContent=bn(r.data().count)+"টি প্রশ্ন"+(t?", সঠিক "+bn(pct)+"%":"")).catch(()=>n.textContent="গোনা যায়নি");
   });
-  v.replaceChildren(el("h2","বিষয় বেছে নিন"),grid,btn("ভুল করা প্রশ্ন আবার অনুশীলন করুন",()=>redo().catch(fail)));
+  v.replaceChildren(top,hero,el("h2","বিষয়সমূহ"),grid);stats();
 }
-async function redo(){
-  const docs=await Promise.all(P.wrong.slice(-50).map(id=>F.getDoc(F.doc(db,"questions",id))));
-  const list=docs.filter(d=>d.exists()).map(d=>({id:d.id,...d.data()}));
-  if(!list.length)return alert("কোনো ভুল প্রশ্ন জমা নেই।");
-  run(mix(list),false,0);
+function wrong(){
+  const b=btn("অনুশীলন শুরু করুন",async()=>{
+    b.disabled=true;
+    try{
+      const docs=await Promise.all(P.wrong.slice(-50).map(id=>F.getDoc(F.doc(db,"questions",id))));
+      const list=docs.filter(d=>d.exists()).map(d=>({id:d.id,...d.data()}));
+      if(list.length)run(mix(list),false,0);else alert("কোনো ভুল প্রশ্ন জমা নেই।");
+    }catch(e){alert("লোড করা যায়নি: "+e.code)}
+    b.disabled=false;
+  },"main");
+  v.replaceChildren(el("h2","ভুল করা প্রশ্ন"),el("div","জমা আছে "+bn(P.wrong.length)+"টি","card"),b);
 }
-async function setup(name){
-  v.textContent="লোড হচ্ছে…";
-  const all=(await F.getDocs(F.query(col(),F.where("subject","==",name)))).docs.map(d=>({id:d.id,...d.data()}));
-  const back=btn("← সব বিষয়",home);
-  if(!all.length)return v.replaceChildren(back,el("p","“"+name+"” বিষয়ে এখনো প্রশ্ন নেই।"));
-  const pick=(items)=>{const s=el("select");items.forEach(([t,val])=>s.add(new Option(t,val)));return s};
-  const ch=pick([["সব অধ্যায়",""],...[...new Set(all.map(q=>q.chapter))].map(x=>[x,x])]);
-  const num=pick([10,25,50,100].map(x=>[bn(x)+"টি প্রশ্ন",x]));
-  const mode=pick([["অনুশীলন: সাথে সাথে উত্তর",""],["পরীক্ষা: শেষে ফলাফল","1"]]);
-  const neg=pick([["নেগেটিভ মার্ক নেই",0],["ভুলে ০.২৫ কাটা",.25],["ভুলে ০.৫ কাটা",.5]]);
-  v.replaceChildren(back,el("h2",name),ch,num,mode,neg,btn("শুরু করুন",()=>run(mix(all.filter(q=>!ch.value||q.chapter===ch.value)).slice(0,+num.value),!!mode.value,+neg.value),"main"));
-}
+const cache={};
+function setup(name){return async function screen(){
+  v.replaceChildren(el("p","লোড হচ্ছে…"));
+  try{
+    const all=cache[name]||(await F.getDocs(F.query(col(),F.where("subject","==",name)))).docs.map(d=>({id:d.id,...d.data()}));
+    if(stack[stack.length-1]!==screen)return;
+    if(!all.length)return v.replaceChildren(el("p","“"+name+"” বিষয়ে এখনো প্রশ্ন নেই।"));
+    cache[name]=all;
+    const pick=items=>{const s=el("select");items.forEach(([t,x])=>s.add(new Option(t,x)));return s};
+    const ch=pick([["সব অধ্যায়",""],...[...new Set(all.map(q=>q.chapter))].map(x=>[x,x])]);
+    const num=pick([10,25,50,100].map(x=>[bn(x)+"টি প্রশ্ন",x]));
+    const mode=pick([["অনুশীলন: সাথে সাথে উত্তর",""],["পরীক্ষা: শেষে ফলাফল","1"]]);
+    const neg=pick([["নেগেটিভ মার্ক নেই",0],["ভুলে ০.২৫ কাটা",.25],["ভুলে ০.৫ কাটা",.5]]);
+    v.replaceChildren(el("h2",name),ch,num,mode,neg,btn("শুরু করুন",()=>run(mix(all.filter(q=>!ch.value||q.chapter===ch.value)).slice(0,+num.value),!!mode.value,+neg.value),"main"));
+  }catch(e){v.replaceChildren(el("p","লোড করা যায়নি: "+(e.code||e.message)))}
+}}
 function run(list,exam,neg){
   clearInterval(timer);
   const picked=[];let i=0,over=false,left=list.length*45,result="";
@@ -98,42 +121,74 @@ function run(list,exam,neg){
   const tick=()=>clock.textContent=exam&&!over?bn(Math.floor(left/60))+" মিনিট "+bn(left%60)+" সেকেন্ড":"";
   const shown=()=>over||(!exam&&picked[i]!=null);
   function record(k){
-    const q=list[k],right=picked[k]===q.answer;mark(q.id,!right);
+    const q=list[k],right=picked[k]===q.answer,s=new Set(P.wrong);
+    right?s.delete(q.id):s.add(q.id);P.wrong=[...s];
     if(picked[k]==null)return;
-    P.done++;if(right)P.correct++;
+    if(P.day!==day()){P.streak=P.day===day(1)?(P.streak||0)+1:1;P.day=day();P.today=0}
+    P.today++;P.done++;if(right)P.correct++;
     P.by=P.by||{};const t=P.by[q.subject]||[0,0];P.by[q.subject]=[t[0]+1,t[1]+(right?1:0)];
   }
+  function save(){store();if(user)F.setDoc(F.doc(db,"users",user.uid),P).catch(e=>alert("অগ্রগতি সেভ হয়নি: "+e.code))}
   function finish(){
-    if(over)return;over=true;clearInterval(timer);
+    if(over)return;over=true;live=0;clearInterval(timer);
     if(exam)list.forEach((q,k)=>record(k));
     save();
-    const right=list.filter((q,k)=>picked[k]===q.answer).length, wrongN=list.filter((q,k)=>picked[k]!=null&&picked[k]!==q.answer).length;
-    result="প্রাপ্ত নম্বর: "+bn(right-wrongN*neg)+" / "+bn(list.length)+"\nসঠিক "+bn(right)+", ভুল "+bn(wrongN)+", বাদ "+bn(list.length-right-wrongN);
-    i=0;draw();
-  }
-  function choose(j){
-    if(shown())return;
-    picked[i]=j;if(!exam){record(i);save()}
-    draw();
+    const r=list.filter((q,k)=>picked[k]===q.answer).length, w=list.filter((q,k)=>picked[k]!=null&&picked[k]!==q.answer).length;
+    result="প্রাপ্ত নম্বর: "+bn(r-w*neg)+" / "+bn(list.length)+"\nসঠিক "+bn(r)+", ভুল "+bn(w)+", বাদ "+bn(list.length-r-w);
+    i=0;if(stack[stack.length-1]===draw)paint();
   }
   function draw(){
-    const q=list[i],bar=el("div",null,"bar");tick();
-    bar.append(el("span","প্রশ্ন "+bn(i+1)+" / "+bn(list.length)),clock);
+    const q=list[i];tick();
     const opts=q.options.map((o,j)=>{
       const cls=shown()?(j===q.answer?" ok":j===picked[i]?" no":""):(j===picked[i]?" sel":"");
-      const b=btn(null,()=>choose(j),"opt"+cls);b.append(el("i",K[j]),el("span",o+(shown()&&j===q.answer?" ✓":cls===" no"?" ✗":"")));return b});
-    const move=el("div",null,"bar");
-    const prev=btn("← আগের",()=>{i--;draw()}),next=btn("পরের →",()=>{i++;draw()});
-    prev.disabled=i===0;next.disabled=i===list.length-1;move.append(prev,next);
+      return add(btn(null,()=>{if(shown())return;picked[i]=j;if(!exam){record(i);save()}draw()},"opt"+cls),el("i",K[j]),el("span",o+(shown()&&j===q.answer?" ✓":cls===" no"?" ✗":"")))});
+    const prev=btn("← আগের প্রশ্ন",()=>{i--;draw()}),next=btn("পরের প্রশ্ন →",()=>{i++;draw()});
+    prev.disabled=i===0;next.disabled=i===list.length-1;
     const dots=el("div",null,"dots");
     list.forEach((x,k)=>dots.append(btn(bn(k+1),()=>{i=k;draw()},(picked[k]!=null?"done":"")+(k===i?" now":""))));
-    v.replaceChildren(...(over?[el("div",result,"card")]:[]),bar,el("div",q.q,"card"),...opts,...(shown()&&q.explanation?[el("p","ব্যাখ্যা: "+q.explanation,"muted")]:[]),move,dots,
-      over?btn("বিষয় তালিকায় ফিরুন",home,"main"):btn("শেষ করুন",()=>{if(confirm("শেষ করবেন?"))finish()},"main"));
+    v.replaceChildren(...(over?[el("div",result,"card")]:[]),add(el("div",null,"bar"),el("span","প্রশ্ন "+bn(i+1)+" / "+bn(list.length)),clock),el("div",q.q,"card"),...opts,
+      ...(shown()&&q.explanation?[el("p","ব্যাখ্যা: "+q.explanation,"muted")]:[]),add(el("div",null,"bar"),prev,next),dots,
+      ...(over?[]:[btn("শেষ করুন",()=>{if(confirm("শেষ করবেন?"))finish()},"main")]));
   }
-  draw();
-  if(exam)timer=setInterval(()=>{left--;tick();if(left<=0)finish()},1000);
+  go(draw);
+  if(exam){live=stack.length-1;timer=setInterval(()=>{left--;tick();if(left<=0)finish()},1000)}
 }
-home();
+
+/* প্রোফাইল */
+const WAIT=7*864e5;
+const remain=()=>profile?.changed?Math.max(0,profile.changed.toMillis()+WAIT-Date.now()):0;
+const waitText=()=>{const t=remain();return t?"🔒 আবার বদলাতে পারবেন "+bn(Math.floor(t/864e5))+" দিন "+bn(Math.floor(t/36e5%24))+" ঘণ্টা "+bn(Math.floor(t/6e4%60))+" মিনিট পরে":"একবার সেভ করলে ৭ দিন আর বদলানো যাবে না।"};
+function account(){
+  const box=$("prof");
+  if(!user)return box.replaceChildren(el("b","নাম ও ছবি বসাতে লগইন করুন"));
+  let pic=profile?.pic||"";
+  const view=el("div");view.append(avatar("big"));
+  const file=el("input"),name=el("input"),note=el("p",waitText(),"muted");
+  file.type="file";file.accept="image/*";name.value=myName().slice(0,30);name.maxLength=30;name.setAttribute("aria-label","নাম");note.id="wait";
+  file.onchange=()=>{const f=file.files[0];if(!f)return;const img=new Image();img.onload=()=>{const c=el("canvas");c.width=c.height=128;const s=Math.min(img.width,img.height);c.getContext("2d").drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,128,128);pic=c.toDataURL("image/jpeg",.8);const p=el("img",null,"av big");p.src=pic;view.replaceChildren(p);URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f)};
+  const save=btn("সেভ করুন",async()=>{
+    if(!name.value.trim()||!confirm("সেভ করলে ৭ দিন আর বদলাতে পারবেন না। সেভ করবেন?"))return;
+    try{const ref=F.doc(db,"profiles",user.uid);await F.setDoc(ref,{name:name.value.trim(),pic,changed:F.serverTimestamp()});profile=(await F.getDoc(ref)).data();account()}
+    catch(e){alert("সেভ হয়নি: "+e.code)}
+  },"main");
+  file.disabled=name.disabled=save.disabled=!!remain();
+  box.replaceChildren(view,el("div",user.email,"muted"),file,name,save,note);
+}
+setInterval(()=>{const w=$("wait");if(w&&remain())w.textContent=waitText()},30000);
+$("theme").value=document.documentElement.dataset.theme||"";
+$("theme").onchange=e=>{const t=e.target.value;t?document.documentElement.dataset.theme=t:delete document.documentElement.dataset.theme;try{localStorage.setItem("theme",t)}catch(x){}};
+$("auth").onclick=()=>user?signOut(auth):signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>alert("লগইন হয়নি: "+e.code));
+onAuthStateChanged(auth,async u=>{
+  const was=user;user=u;profile=null;
+  $("auth").textContent=u?"লগআউট":"Google দিয়ে লগইন";
+  $("admin").hidden=u?.email?.toLowerCase()!==ADMIN_EMAIL.toLowerCase();
+  if(u){
+    try{const d=await F.getDoc(F.doc(db,"users",u.uid));if(d.exists())P=d.data();else await F.setDoc(F.doc(db,"users",u.uid),P);store()}catch(e){alert("অগ্রগতি আনা যায়নি: "+e.code)}
+    try{profile=(await F.getDoc(F.doc(db,"profiles",u.uid))).data()||null}catch(e){console.warn(e)}
+  }else if(was){P=blank();store()}
+  const f=stack[stack.length-1];if(f===home||f===account||f===wrong)paint();
+});
+paint();
 </script>
 </body>
 </html>
