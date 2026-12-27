@@ -17,6 +17,8 @@
 <textarea id="text" rows="12" placeholder="বিষয়: …&#10;অধ্যায়: …&#10;প্রশ্ন: …&#10;ক) …&#10;খ) …&#10;গ) …&#10;ঘ) …&#10;উত্তর: খ&#10;ব্যাখ্যা: …"></textarea>
 <button id="save" class="main">সেভ করুন</button>
 <p id="msg"></p>
+<h2>ভুলের রিপোর্ট</h2>
+<div id="reports"></div>
 <input id="find" placeholder="প্রশ্ন খুঁজুন">
 <div id="list"></div>
 </div>
@@ -43,6 +45,8 @@ function parse(src){
     else throw new Error("এই লাইনটি বোঝা যায়নি: "+line);
   }
   out.forEach((x,i)=>{if(!x.subject||!x.chapter||!x.q||x.options.filter(Boolean).length!==4||x.answer<0)throw new Error((i+1)+" নম্বর প্রশ্ন অসম্পূর্ণ।")});
+  const S=["পদার্থবিজ্ঞান","রসায়ন","উচ্চতর গণিত","জীববিজ্ঞান","বাংলা","ইংরেজি","আইসিটি","সাধারণ জ্ঞান"].map(N);
+  const bad=out.find(x=>!S.includes(x.subject));if(bad)throw new Error("অচেনা বিষয়: "+bad.subject);
   return out;
 }
 const toText=x=>`বিষয়: ${x.subject}\nঅধ্যায়: ${x.chapter}\nপ্রশ্ন: ${x.q}\n${x.options.map((o,i)=>K[i]+") "+o).join("\n")}\nউত্তর: ${K[x.answer]}\nব্যাখ্যা: ${x.explanation}`;
@@ -57,6 +61,16 @@ function show(){
 }
 async function load(){const s=await F.getDocs(F.collection(db,"questions"));all=s.docs.map(d=>({id:d.id,...d.data()}));show()}
 $("find").oninput=show;
+async function reports(){
+  const s=await F.getDocs(F.collection(db,"reports"));
+  $("reports").replaceChildren(...(s.empty?["কোনো রিপোর্ট নেই।"]:s.docs.map(r=>{
+    const x=r.data(),c=document.createElement("div");c.className="card";c.textContent=x.q+"\nসমস্যা: "+x.why+"\n— "+x.by;
+    const e=document.createElement("button");e.textContent="প্রশ্নটি সম্পাদনা";
+    e.onclick=()=>{const q=all.find(a=>a.id===x.qid);if(!q)return alert("প্রশ্নটি আর নেই।");editing=q.id;$("text").value=toText(q);$("save").textContent="পরিবর্তন সেভ করুন";scrollTo(0,0)};
+    const d=document.createElement("button");d.textContent="সমাধান হয়েছে";
+    d.onclick=async()=>{try{await F.deleteDoc(r.ref);await reports()}catch(err){alert(err.code)}};
+    c.append(e,d);return c})));
+}
 $("save").onclick=async()=>{
   $("save").disabled=true;
   try{
@@ -75,7 +89,7 @@ $("save").onclick=async()=>{
 $("login").onclick=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>alert(e.code));
 onAuthStateChanged(auth,u=>{
   if(u&&u.email.toLowerCase()!==ADMIN_EMAIL.toLowerCase()){alert("এই ইমেইল অ্যাডমিন নয়।");signOut(auth);return}
-  $("login").hidden=!!u;$("area").hidden=!u;if(u)load().catch(e=>$("msg").textContent="তালিকা আনা যায়নি: "+e.code);
+  $("login").hidden=!!u;$("area").hidden=!u;if(u){load().catch(e=>$("msg").textContent="তালিকা আনা যায়নি: "+e.code);reports().catch(e=>$("reports").textContent="রিপোর্ট আনা যায়নি: "+e.code)}
 });
 </script>
 </body>
