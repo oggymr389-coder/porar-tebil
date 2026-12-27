@@ -86,7 +86,7 @@ function home(){
     F.getCountFromServer(F.query(col(),F.where("subject","==",name))).then(r=>n.textContent=bn(r.data().count)+"টি প্রশ্ন"+(t?", সঠিক "+bn(pct)+"%":"")).catch(()=>n.textContent="গোনা যায়নি");
   });
   const tools=el("div",null,"grid");
-  [["📝 মডেল টেস্ট",model],["📊 দুর্বল অধ্যায়",report],["⭐ তারা দেওয়া প্রশ্ন",marked],["📐 সূত্র খাতা",formulas]].forEach(([t,f])=>tools.append(btn(t,()=>go(f))));
+  [["📝 মডেল টেস্ট",model],["📊 দুর্বল অধ্যায়",report],["⭐ তারা দেওয়া প্রশ্ন",marked],["📐 সূত্র খাতা",formulas],["🏆 লিডার বোর্ড",board]].forEach(([t,f])=>tools.append(btn(t,()=>go(f))));
   v.replaceChildren(top,hero,countdown(),tools,el("h2","বিষয়সমূহ"),grid);stats();
 }
 const byIds=async ids=>(await Promise.all(ids.map(id=>F.getDoc(F.doc(db,"questions",id))))).filter(d=>d.exists()).map(d=>({id:d.id,...d.data()}));
@@ -109,6 +109,42 @@ function report(){
 }
 function formulas(){
   v.replaceChildren(el("h2","সূত্র খাতা"),...Object.entries(FORMULAS).flatMap(([n,l])=>[el("h2",n),el("div",l.join("\n"),"card")]));
+}
+/* লিডার বোর্ড: সপ্তাহ শুরু শনিবার */
+const week=()=>day((new Date().getDay()+1)%7);
+const DIV={"ঢাকা":"ঢাকা গাজীপুর নারায়ণগঞ্জ নরসিংদী মানিকগঞ্জ মুন্সিগঞ্জ টাঙ্গাইল কিশোরগঞ্জ ফরিদপুর গোপালগঞ্জ মাদারীপুর রাজবাড়ী শরীয়তপুর","চট্টগ্রাম":"চট্টগ্রাম কক্সবাজার কুমিল্লা ব্রাহ্মণবাড়িয়া চাঁদপুর নোয়াখালী ফেনী লক্ষ্মীপুর রাঙামাটি খাগড়াছড়ি বান্দরবান","রাজশাহী":"রাজশাহী বগুড়া পাবনা সিরাজগঞ্জ নাটোর নওগাঁ চাঁপাইনবাবগঞ্জ জয়পুরহাট","খুলনা":"খুলনা যশোর সাতক্ষীরা বাগেরহাট কুষ্টিয়া চুয়াডাঙ্গা মেহেরপুর ঝিনাইদহ মাগুরা নড়াইল","বরিশাল":"বরিশাল ভোলা পটুয়াখালী পিরোজপুর বরগুনা ঝালকাঠি","সিলেট":"সিলেট মৌলভীবাজার হবিগঞ্জ সুনামগঞ্জ","রংপুর":"রংপুর দিনাজপুর গাইবান্ধা কুড়িগ্রাম লালমনিরহাট নীলফামারী পঞ্চগড় ঠাকুরগাঁও","ময়মনসিংহ":"ময়মনসিংহ জামালপুর নেত্রকোনা শেরপুর"};
+async function publish(){
+  if(!user||!P.place)return;
+  await F.setDoc(F.doc(db,"board",user.uid),{name:myName().slice(0,30),pic:profile?.pic||user.photoURL||"",...P.place,all:P.correct||0,week:P.wk===week()?P.ws:0,wk:week()});
+}
+const view={time:"week",scope:"all"};
+function board(){
+  if(!user)return v.replaceChildren(el("h2","লিডার বোর্ড"),el("p","দেখতে ও যোগ দিতে প্রোফাইল থেকে লগইন করুন।"));
+  const sel=(items,val)=>{const s=el("select");items.forEach(([t,x])=>s.add(new Option(t,x)));s.value=val;return s};
+  const p=P.place||{div:"ঢাকা",dist:"ঢাকা",area:""};
+  const dv=sel(Object.keys(DIV).map(x=>[x,x]),p.div),ds=sel([],""),area=el("input");
+  const districts=()=>{ds.replaceChildren();DIV[dv.value].split(" ").forEach(x=>ds.add(new Option(x,x)))};
+  districts();ds.value=p.dist;dv.onchange=districts;area.value=p.area;area.maxLength=40;area.placeholder="উপজেলা বা থানা";
+  const set=el("div",null,"card");
+  set.hidden=!!P.place;
+  add(set,el("b","আমার স্থান"),dv,ds,area,btn("স্থান সেভ করুন",async()=>{
+    if(!area.value.trim())return alert("উপজেলা বা থানা লিখুন।");
+    P.place={div:dv.value,dist:ds.value,area:area.value.trim().normalize()};
+    store();try{await F.setDoc(F.doc(db,"users",user.uid),P);await publish();board()}catch(e){alert("সেভ হয়নি: "+e.code)}
+  },"main"));
+  const time=sel([["সাপ্তাহিক","week"],["সর্বকালের","all"]],view.time),scope=sel([["আমার উপজেলা/থানা","area"],["আমার জেলা","dist"],["আমার বিভাগ","div"],["সারা দেশ","all"]],view.scope),list=el("div",P.place?"লোড হচ্ছে…":"আগে আপনার স্থান সেভ করুন।");
+  let rows=null;
+  const show=()=>{
+    view.time=time.value;view.scope=scope.value;if(!rows)return;
+    const keys={area:["div","dist","area"],dist:["div","dist"],div:["div"],all:[]}[view.scope], score=r=>view.time==="all"?r.all:r.wk===week()?r.week:0;
+    const top=rows.filter(r=>keys.every(k=>r[k]===P.place[k])&&score(r)>0).sort((a,b)=>score(b)-score(a));
+    const line=(r,i)=>{const img=el("img",null,"av");img.src=r.pic||"icon-192.png";img.alt="";return add(el("div",null,"card opt"),el("b",bn(i+1)),img,el("span",r.name+(r.id===user.uid?" (আপনি)":"")+": "+bn(score(r))+"টি সঠিক"))};
+    const me=top.findIndex(r=>r.id===user.uid);
+    list.replaceChildren(...(top.length?top.slice(0,20).map(line):[el("p","এই বাছাইয়ে এখনো কেউ নেই।")]),...(me>=20?[line(top[me],me)]:[]));
+  };
+  time.onchange=scope.onchange=show;
+  v.replaceChildren(el("h2","লিডার বোর্ড"),time,scope,btn("📍 আমার স্থান বদলান",()=>set.hidden=!set.hidden),set,list);
+  if(P.place)publish().then(()=>F.getDocs(F.collection(db,"board"))).then(s=>{rows=s.docs.map(d=>({id:d.id,...d.data()}));show()}).catch(e=>list.textContent="লোড করা যায়নি: "+e.code);
 }
 /* ভর্তি পরীক্ষার তারিখ: বিজ্ঞপ্তি বদলালে এখানে বদলান */
 const EXAMS=[["কুয়েট","2027-01-08"],["বুয়েট","2027-01-16"],["রুয়েট","2027-01-28"],["জিএসটি ‘এ’ ইউনিট","2027-03-27"]];
@@ -160,10 +196,10 @@ function run(list,exam,neg,secs){
     P.wrong=[...s];
     P.ch=P.ch||{};const ck=q.subject+" › "+q.chapter,c=P.ch[ck]||[0,0];P.ch[ck]=[c[0]+1,c[1]+(right?1:0)];
     if(P.day!==day()){P.streak=P.day===day(1)?(P.streak||0)+1:1;P.day=day();P.today=0}
-    P.today++;P.done++;if(right)P.correct++;
+    P.today++;P.done++;if(P.wk!==week()){P.wk=week();P.ws=0}if(right){P.correct++;P.ws++}
     P.by=P.by||{};const t=P.by[q.subject]||[0,0];P.by[q.subject]=[t[0]+1,t[1]+(right?1:0)];
   }
-  function save(){store();if(user)F.setDoc(F.doc(db,"users",user.uid),P).catch(e=>alert("অগ্রগতি সেভ হয়নি: "+e.code))}
+  function save(){store();if(user)F.setDoc(F.doc(db,"users",user.uid),P).catch(e=>alert("অগ্রগতি সেভ হয়নি: "+e.code));publish().catch(e=>console.warn(e))}
   function finish(){
     if(over)return;over=true;live=0;clearInterval(timer);
     if(exam)list.forEach((q,k)=>record(k));
