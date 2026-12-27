@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <header><h1><img class="nv" src="icon-192.png" alt="">পড়ার টেবিল</h1><nav><button id="t-home"><img class="nv" src="ic-home.png" alt="">হোম</button><button id="t-wrong"><img class="nv" src="ic-wrong.png" alt="">ভুল</button><button id="t-me"><img class="nv" src="ic-profile.png" alt="">প্রোফাইল</button></nav></header>
@@ -164,29 +164,77 @@ const HOURS=24;
 let stopChat=()=>{};
 function community(){
   if(!user)return v.replaceChildren(el("h2","কমিউনিটি"),el("p","কথা বলতে প্রোফাইল থেকে লগইন করুন।"));
-  const list=el("div","লোড হচ্ছে…"),text=el("textarea"),file=el("input"),ref=F.collection(db,"chat");
-  text.rows=3;text.maxLength=1000;text.placeholder="প্রশ্ন বা উত্তর লিখুন";file.type="file";file.accept="image/*";
-  const shrink=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1000/Math.max(i.width,i.height)),c=el("canvas");c.width=i.width*k;c.height=i.height*k;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(i.src);ok(c.toDataURL("image/jpeg",.7))};i.onerror=no;i.src=URL.createObjectURL(f)});
-  const send=btn("পাঠান",async()=>{
+  const list=el("div","লোড হচ্ছে…","chat"),text=el("textarea"),file=el("input"),ref=F.collection(db,"chat");
+  text.rows=1;text.maxLength=1000;text.placeholder="বার্তা লিখুন";text.setAttribute("aria-label","বার্তা");
+  file.type="file";file.accept="image/*";file.hidden=true;
+  const chosen=el("div",null,"chosen");chosen.hidden=true;
+  const clear=()=>{file.value="";chosen.hidden=true;chosen.replaceChildren()};
+  file.onchange=()=>{const f=file.files[0];if(!f)return clear();chosen.hidden=false;chosen.replaceChildren(el("span","🖼 "+f.name),btn("✕",clear,"mini"))};
+  /* ছবি ছোট করে Firestore-এ রাখা হয় */
+  const shrink=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=el("canvas"),x=c.getContext("2d");let size=1000,q=.7,out;
+    do{const k=Math.min(1,size/Math.max(i.width,i.height));c.width=i.width*k;c.height=i.height*k;x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);out=c.toDataURL("image/jpeg",q);size*=.8;q=Math.max(.5,q-.05)}while(out.length>300000&&size>300);
+    URL.revokeObjectURL(i.src);ok(out)};i.onerror=no;i.src=URL.createObjectURL(f)});
+  const send=btn("➤",async()=>{
+    const msg=text.value.trim(),f=file.files[0];
+    if(send.disabled||!msg&&!f)return;
     send.disabled=true;
     try{
-      const img=file.files[0]?await shrink(file.files[0]):"";
-      if(img.length>700000)alert("ছবিটি অনেক বড়। ছোট অংশ কেটে দিন।");
-      else if(text.value.trim()||img){await F.addDoc(ref,{uid:user.uid,name:myName().slice(0,60),text:text.value.trim(),img,at:F.serverTimestamp()});text.value="";file.value=""}
-    }catch(e){alert("পাঠানো যায়নি: "+(e.code||"ছবিটি পড়া যায়নি"))}
-    send.disabled=false},"main");
-  v.replaceChildren(el("h2","কমিউনিটি"),el("p","বার্তা ও ছবি "+bn(HOURS)+" ঘণ্টা পর মুছে যায়।","muted"),text,file,send,list);
+      const img=f?await shrink(f):"";
+      const data={uid:user.uid,name:myName().slice(0,60),pic:profile?.pic||user.photoURL||"",text:msg,img,at:F.serverTimestamp()};
+      text.value="";text.style.height="";clear();
+      await F.addDoc(ref,data);
+    }catch(e){if(!text.value)text.value=msg;alert("পাঠানো যায়নি: "+(e.code||"ছবিটি পড়া যায়নি"))}
+    send.disabled=false},"main send");
+  send.setAttribute("aria-label","পাঠান");
+  const attach=btn("📷",()=>file.click(),"mini");attach.setAttribute("aria-label","ছবি যোগ করুন");
+  text.oninput=()=>{text.style.height="";text.style.height=Math.min(120,text.scrollHeight+2)+"px"};
+  text.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&matchMedia("(pointer:fine)").matches){e.preventDefault();send.click()}};
+  const bar=add(el("div",null,"composer"),chosen,add(el("div",null,"row"),attach,file,text,send));
+  v.replaceChildren(el("h2","কমিউনিটি"),el("p","বার্তা ও ছবি "+bn(HOURS)+" ঘণ্টা পর মুছে যায়।","muted"),list,bar);
+
   const cutoff=()=>new Date(Date.now()-HOURS*36e5);
   const admin=user.email?.toLowerCase()===ADMIN_EMAIL.toLowerCase();
-  F.getDocs(F.query(ref,F.where("at","<",cutoff()),F.limit(20))).then(s=>s.docs.forEach(d=>F.deleteDoc(d.ref).catch(()=>{}))).catch(()=>{});
-  stopChat=F.onSnapshot(F.query(ref,F.orderBy("at","desc"),F.limit(30)),s=>{
-    const items=s.docs.map(d=>({d,m:d.data({serverTimestamps:"estimate"})})).filter(x=>x.m.at&&x.m.at.toDate()>cutoff());
-    list.replaceChildren(...(items.length?items.map(({d,m})=>{
-      const c=el("div",null,"card");add(c,el("b",m.name),el("span"," "+m.at.toDate().toLocaleString("bn-BD",{hour:"numeric",minute:"2-digit",day:"numeric",month:"short"}),"muted"),el("div",m.text));
-      if(m.img){const i=el("img");i.src=m.img;i.alt="পাঠানো ছবি";i.style.cssText="max-width:100%;border-radius:10px";c.append(i)}
-      if(m.uid===user.uid||admin)c.append(btn("মুছুন",()=>{if(confirm("মুছবেন?"))F.deleteDoc(d.ref).catch(e=>alert(e.code))},"back"));
-      return c}):[el("p","এখনো কোনো বার্তা নেই।")]));
-  },e=>list.textContent="লোড করা যায়নি: "+e.code);
+  let stick=true,count=30,unsub=()=>{},items=[],full=false;
+  /* মেয়াদ শেষ হওয়া বার্তা মোছা */
+  const sweep=()=>F.getDocs(F.query(ref,F.where("at","<",cutoff()),F.limit(50))).then(s=>s.docs.forEach(d=>F.deleteDoc(d.ref).catch(()=>{}))).catch(()=>{});
+  const near=()=>innerHeight+scrollY>=document.documentElement.scrollHeight-150;
+  const bottom=()=>scrollTo(0,document.documentElement.scrollHeight);
+  const zoom=src=>{const d=el("dialog",null,"zoom"),i=el("img");i.src=src;i.alt="পাঠানো ছবি";d.append(i);d.onclick=()=>d.close();d.onclose=()=>d.remove();list.append(d);d.showModal()};
+  function render(){
+    if(list.querySelector("dialog"))return;
+    const live=items.filter(x=>x.m.at&&x.m.at.toDate()>cutoff());
+    let prev="";
+    const rows=live.map(({d,m})=>{
+      const mine=m.uid===user.uid,first=prev!==m.uid;prev=m.uid;
+      const row=el("div",null,"msg"+(mine?" mine":"")+(first?" first":""));
+      if(!mine){
+        if(first){const p=el("img",null,"mpic");p.src=m.pic||"icon-192.png";p.alt="";row.append(p)}
+        else row.append(el("span",null,"mpic"));
+      }
+      const bub=el("div",null,"bubble");
+      if(!mine&&first)bub.append(el("b",m.name));
+      if(m.img){const i=el("img",null,"photo");i.src=m.img;i.alt="পাঠানো ছবি";i.onclick=()=>zoom(m.img);i.onload=()=>{if(stick)bottom()};bub.append(i)}
+      if(m.text)bub.append(el("div",m.text,"body"));
+      const foot=el("div",m.at.toDate().toLocaleTimeString("bn-BD",{hour:"numeric",minute:"2-digit"}),"foot");
+      if(mine||admin)foot.append(btn("মুছুন",()=>{if(confirm("মুছবেন?"))F.deleteDoc(d.ref).catch(e=>alert(e.code))},"del"));
+      bub.append(foot);row.append(bub);return row});
+    const older=full&&live.length===items.length?[btn("আগের বার্তা দেখুন",()=>{count+=30;stick=false;listen()},"mini older")]:[];
+    const y=scrollY;
+    list.replaceChildren(...older,...(rows.length?rows:[el("p","এখনো কোনো বার্তা নেই।","muted")]));
+    if(stick)bottom();else scrollTo(0,y);
+  }
+  function listen(){
+    unsub();
+    unsub=F.onSnapshot(F.query(ref,F.orderBy("at","desc"),F.limit(count)),s=>{
+      stick=!items.length||near()||!!s.docs[0]?.metadata.hasPendingWrites;
+      full=s.size===count;
+      items=s.docs.map(d=>({d,m:d.data({serverTimestamps:"estimate"})})).reverse();
+      render();
+    },e=>list.textContent="লোড করা যায়নি: "+e.code);
+  }
+  sweep();listen();
+  const every=setInterval(()=>{stick=near();render();sweep()},60000);
+  stopChat=()=>{unsub();clearInterval(every)};
 }
 /* ভর্তি পরীক্ষার তারিখ: বিজ্ঞপ্তি বদলালে এখানে বদলান */
 const EXAMS=[["কুয়েট","2027-01-08"],["বুয়েট","2027-01-16"],["রুয়েট","2027-01-28"],["জিএসটি ‘এ’ ইউনিট","2027-03-27"]];

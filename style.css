@@ -54,3 +54,24 @@ button{transition:transform .1s}button:active:not(:disabled){transform:scale(.97
 .nv{width:24px;height:24px;border-radius:6px;vertical-align:-6px;margin-right:6px}
 .subic{display:block;width:44px;height:44px}
 .grid .tool{display:flex;align-items:center;gap:10px}.tool .ic{width:36px;height:36px;flex:none}
+/* কমিউনিটি চ্যাট */
+.chat{display:flex;flex-direction:column;gap:2px;min-height:45vh;justify-content:flex-end}
+.msg{display:flex;align-items:flex-end;gap:8px}.msg.first{margin-top:10px}.msg.mine{justify-content:flex-end}
+.mpic{flex:none;width:32px;height:32px;border-radius:50%;object-fit:cover}
+.bubble{max-width:78%;background:var(--card);border:1px solid var(--border);border-radius:18px;padding:6px 12px;overflow-wrap:anywhere}
+.bubble b{display:block;font-size:14px;color:var(--muted)}
+.body{white-space:pre-wrap}
+.mine .bubble{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.photo{display:block;max-width:100%;max-height:320px;border-radius:12px;margin:4px 0;cursor:pointer}
+.foot{font-size:12px;opacity:.75;text-align:right}
+button.del{width:auto;margin:0 0 0 8px;padding:0 4px;border:0;background:none;text-decoration:underline}
+button.mini{width:auto;flex:none;margin:0;padding:8px 12px;text-align:center}
+button.older{align-self:center}
+.composer{position:sticky;bottom:8px;background:var(--bg);padding:6px 0;z-index:4}
+.composer .row{display:flex;align-items:flex-end;gap:6px}
+.composer textarea{margin:0;resize:none;min-height:50px;cursor:text}
+button.send{width:auto;flex:none;margin:0;min-height:50px;padding:8px 16px}
+.chosen{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;overflow-wrap:anywhere}
+.zoom{border:0;padding:0;background:none;max-width:96vw;max-height:96vh}.zoom img{display:block;max-width:96vw;max-height:92vh}
+.zoom::backdrop{background:#000d}
+@media(max-width:600px){.composer{bottom:calc(74px + env(safe-area-inset-bottom))}}
