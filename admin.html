@@ -16,7 +16,7 @@
 <p class="muted">প্রতিটি প্রশ্নের মাঝে ফাঁকা লাইন রাখতে পারেন। বিষয় ও অধ্যায় না লিখলে আগেরটাই ধরা হবে।</p>
 <textarea id="text" rows="12" placeholder="বিষয়: …&#10;অধ্যায়: …&#10;প্রশ্ন: …&#10;ক) …&#10;খ) …&#10;গ) …&#10;ঘ) …&#10;উত্তর: খ&#10;ব্যাখ্যা: …"></textarea>
 <button id="save" class="main">সেভ করুন</button>
-<p id="msg"></p>
+<p id="msg" style="white-space:pre-line"></p>
 <h2>ভুলের রিপোর্ট</h2>
 <div id="reports"></div>
 <input id="find" placeholder="প্রশ্ন খুঁজুন">
@@ -50,6 +50,9 @@ function parse(src){
   return out;
 }
 const toText=x=>`বিষয়: ${x.subject}\nঅধ্যায়: ${x.chapter}\nপ্রশ্ন: ${x.q}\n${x.options.map((o,i)=>K[i]+") "+o).join("\n")}\nউত্তর: ${K[x.answer]}\nব্যাখ্যা: ${x.explanation}`;
+/* ডুপ্লিকেট: একই বিষয়, প্রশ্ন ও চারটি অপশন (অপশনের ক্রম যা-ই হোক) */
+const clean=t=>String(t).normalize("NFC").replace(/[\s\u200b-\u200d]+/g,"").replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[।?.!:ঃ,]+$/,"");
+const keyOf=x=>JSON.stringify([clean(x.subject),clean(x.q),x.options.map(clean).sort()]);
 function show(){
   $("list").replaceChildren(...all.filter(x=>x.q.includes($("find").value)).map(x=>{
     const c=document.createElement("div");c.className="card";c.textContent=x.subject+" / "+x.chapter+"\n"+x.q;
@@ -78,10 +81,17 @@ $("save").onclick=async()=>{
     if(!qs.length)throw new Error("কোনো প্রশ্ন পাওয়া যায়নি।");
     if(editing&&qs.length!==1)throw new Error("সম্পাদনার সময় একটি প্রশ্নই রাখুন।");
     if(qs.length>400)throw new Error("একবারে সর্বোচ্চ ৪০০টি প্রশ্ন দিন।");
-    const b=F.writeBatch(db);
-    qs.forEach(x=>b.set(editing?F.doc(db,"questions",editing):F.doc(F.collection(db,"questions")),x));
-    await b.commit();
-    editing=null;$("text").value="";$("save").textContent="সেভ করুন";$("msg").textContent=qs.length+"টি প্রশ্ন সেভ হয়েছে।";
+    await load();
+    const seen=new Set(all.filter(x=>x.id!==editing).map(keyOf)),fresh=[],dup=[];
+    qs.forEach(x=>{const k=keyOf(x);if(seen.has(k))dup.push(x);else{seen.add(k);fresh.push(x)}});
+    if(editing&&dup.length)throw new Error("এই প্রশ্নটি আগে থেকেই আছে।");
+    if(fresh.length){
+      const b=F.writeBatch(db);
+      fresh.forEach(x=>b.set(editing?F.doc(db,"questions",editing):F.doc(F.collection(db,"questions")),x));
+      await b.commit();
+    }
+    editing=null;$("text").value="";$("save").textContent="সেভ করুন";
+    $("msg").textContent=fresh.length+"টি প্রশ্ন সেভ হয়েছে।"+(dup.length?"\n"+dup.length+"টি ডুপ্লিকেট বাদ গেছে:\n"+dup.map(x=>"• "+x.q).join("\n"):"");
     await load();
   }catch(e){$("msg").textContent="সেভ হয়নি: "+(e.code||e.message)}
   $("save").disabled=false;
