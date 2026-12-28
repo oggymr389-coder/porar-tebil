@@ -105,7 +105,7 @@ function home(){
     const b=btn(null,()=>go(setup(name))), n=el("small","…"), m=el("span",null,"meter"), u=el("u"), done=ansMap()[name]?.length||0;
     b.style.setProperty("--c",color);u.style.width="0%";m.append(u);
     grid.append(add(b,ico(FILES[SUBJECTS.findIndex(x=>x[0].normalize()===name)],"subic"),el("div",name),n,m));
-    F.getCountFromServer(F.query(col(),F.where("subject","==",name))).then(r=>{const all=r.data().count,d=Math.min(done,all);n.textContent="উত্তর "+bn(d)+" / "+bn(all)+"টি প্রশ্ন";u.style.width=(all?d*100/all:0)+"%"}).catch(()=>n.textContent="গোনা যায়নি");
+    F.getCountFromServer(F.query(col(),F.where("subject","==",name))).then(r=>{const all=r.data().count,d=Math.min(done,all);n.textContent="উত্তর "+bn(d)+" / "+bn(all)+"টি প্রশ্ন";u.style.width=(all?d*100/all:0)+"%"}).catch(e=>{n.textContent="গোনা যায়নি ("+(e.code||e.message)+")";console.warn(e)});
   });
   const tools=el("div",null,"grid");
   [["model","মডেল টেস্ট",model],["weak","দুর্বল অধ্যায়",report],["star","তারা দেওয়া প্রশ্ন",marked],["formula","সূত্র খাতা",formulas],["leader","লিডার বোর্ড",board],["community","কমিউনিটি",community]].forEach(([n,t,f])=>tools.append(add(btn(null,()=>go(f),"tool"),ico(n),el("span",t))));
