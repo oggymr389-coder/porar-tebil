@@ -153,3 +153,14 @@ button.profilebox{display:flex;align-items:center;gap:12px;min-width:150px;justi
 /* অন্যের প্রোফাইল */
 .userpage{text-align:center;white-space:normal}.userpage .medals{justify-content:center}
 img.mpic{cursor:pointer}
+/* গ্রুপের পাতা */
+h3{margin:18px 0 6px;font-size:1rem;color:var(--muted)}
+button.chattitle{flex:1;min-width:0;margin:0;padding:0 6px;border:0;background:none;line-height:1.25}
+.chattitle b,.chattitle small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.chattitle small{color:var(--ok);font-size:13px}
+.face{position:relative;display:inline-block;flex:none;line-height:0}
+.face.on::after{content:"";position:absolute;right:0;bottom:0;width:13px;height:13px;border-radius:50%;background:var(--ok);border:2px solid var(--card)}
+.grow{flex:1;min-width:0}
+.danger{margin-top:24px;color:var(--bad);border-color:var(--bad);text-align:center}
+button.seen{display:block;margin:0 0 0 auto;font-size:12px}
+.seenrow{display:flex;align-items:center;gap:10px;padding:5px 0}
+textarea:disabled{opacity:.6;cursor:default}

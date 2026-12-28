@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.json?v=2">
 <link rel="icon" href="icon-192.png?v=2">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <header><h1><img class="nv" src="icon-192.png" alt="">পড়ার টেবিল</h1><nav><button id="t-home"><img class="nv" src="ic-home.png" alt="">হোম</button><button id="t-wrong"><img class="nv" src="ic-wrong.png" alt="">ভুল</button><button id="t-me"><img class="nv" src="ic-profile.png" alt="">প্রোফাইল</button></nav></header>
@@ -173,7 +173,8 @@ function board(){
 /* কমিউনিটি: বার্তা ও ছবি এত ঘণ্টা পর মুছে যায় (Rules-এও একই সংখ্যা রাখুন) */
 const HOURS=24;
 let stopChat=()=>{};
-function chat(ref,head,canModerate){
+function chat(ref,head,canModerate,gid){
+  let reads={},myRead=0,unreads=()=>{},perm={text:true,img:true};
   const list=el("div","লোড হচ্ছে…","chat"),text=el("textarea"),file=el("input");
   text.rows=1;text.maxLength=1000;text.placeholder="বার্তা লিখুন";text.setAttribute("aria-label","বার্তা");
   file.type="file";file.accept="image/*";file.hidden=true;
@@ -185,7 +186,7 @@ function chat(ref,head,canModerate){
     do{const k=Math.min(1,size/Math.max(i.width,i.height));c.width=i.width*k;c.height=i.height*k;x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);out=c.toDataURL("image/jpeg",q);size*=.8;q=Math.max(.5,q-.05)}while(out.length>300000&&size>300);
     URL.revokeObjectURL(i.src);ok(out)};i.onerror=no;i.src=URL.createObjectURL(f)});
   const send=btn("➤",async()=>{
-    const msg=text.value.trim(),f=file.files[0];
+    const msg=perm.text?text.value.trim():"",f=perm.img?file.files[0]:null;
     if(send.disabled||!msg&&!f)return;
     send.disabled=true;
     try{
@@ -215,6 +216,7 @@ function chat(ref,head,canModerate){
     if(list.querySelector("dialog"))return;
     const live=items.filter(x=>x.m.at&&x.m.at.toDate()>cutoff());
     let prev="";
+    const lastMine=[...live].reverse().find(x=>x.m.uid===user.uid)?.d;
     const rows=live.map(({d,m})=>{
       const mine=m.uid===user.uid,first=prev!==m.uid;prev=m.uid;
       const row=el("div",null,"msg"+(mine?" mine":"")+(first?" first":""));
@@ -225,15 +227,36 @@ function chat(ref,head,canModerate){
       const bub=el("div",null,"bubble");
       if(!mine&&first)bub.append(add(el("div",null,"who"),el("b",m.name),medals(m.badges,"small")));
       if(m.img){const i=el("img",null,"photo");i.src=m.img;i.alt="পাঠানো ছবি";i.onclick=()=>zoom(m.img);i.onload=()=>{if(stick)bottom()};bub.append(i)}
+      const receipt=gid&&mine&&d===lastMine?seenMark(m):null;
       if(m.text)bub.append(el("div",m.text,"body"));
       const foot=el("div",m.at.toDate().toLocaleTimeString("bn-BD",{hour:"numeric",minute:"2-digit"}),"foot");
       if(mine||admin)foot.append(btn("মুছুন",()=>{if(confirm("মুছবেন?"))F.deleteDoc(d.ref).catch(e=>alert(e.code))},"del"));
-      bub.append(foot);row.append(bub);return row});
+      bub.append(foot);if(receipt)bub.append(receipt);row.append(bub);return row});
     const older=full&&live.length===items.length?[btn("আগের বার্তা দেখুন",()=>{count+=30;stick=false;listen()},"mini older")]:[];
     const y=scrollY;
     list.replaceChildren(...older,...(rows.length?rows:[el("p","এখনো কোনো বার্তা নেই।","muted")]));
     if(stick)bottom();else scrollTo(0,y);
+    markRead(live);
   }
+  const groupNow=()=>groups.find(x=>x.id===gid);
+  const seenMark=m=>{
+    const who=(groupNow()?.members||[]).filter(u=>u!==user.uid&&reads[u]>=m.at.toMillis());
+    return who.length?btn("✓✓ "+bn(who.length)+" জন দেখেছে",()=>seenList(who),"del seen"):el("div","✓ পাঠানো","foot");
+  };
+  /* অন্যের সর্বশেষ বার্তা পর্দায় এলে "পড়েছি" সময় লেখা হয় */
+  function markRead(live){
+    if(!gid||document.hidden||!near()&&!stick)return;
+    const t=Math.max(0,...live.filter(x=>x.m.uid!==user.uid).map(x=>x.m.at.toMillis()));
+    if(t<=myRead)return;myRead=t;
+    F.setDoc(F.doc(db,"groups",gid,"reads",user.uid),{at:F.serverTimestamp()}).catch(e=>console.warn(e.code));
+  }
+  const apply=()=>{
+    const g=groupNow();if(!g)return;
+    perm=rights(g,user.uid);
+    text.disabled=!perm.text;text.placeholder=perm.text?"বার্তা লিখুন":"লেখার অনুমতি নেই";if(!perm.text)text.value="";
+    attach.hidden=!perm.img;if(!perm.img)clear();send.hidden=!perm.text&&!perm.img;
+  };
+  if(gid){apply();unreads=F.onSnapshot(F.collection(db,"groups",gid,"reads"),s=>{reads=Object.fromEntries(s.docs.map(d=>[d.id,d.data({serverTimestamps:"estimate"}).at?.toMillis()||0]));myRead=Math.max(myRead,reads[user.uid]||0);render()},e=>console.warn(e.code))}
   function listen(){
     unsub();
     unsub=F.onSnapshot(F.query(ref,F.orderBy("at","desc"),F.limit(count)),s=>{
@@ -245,7 +268,8 @@ function chat(ref,head,canModerate){
   }
   sweep();listen();
   const every=setInterval(()=>{stick=near();render();sweep()},60000);
-  stopChat=()=>{unsub();clearInterval(every)};
+  stopChat=()=>{unsub();unreads();clearInterval(every)};
+  return{apply,render};
 }
 /* ফ্রেন্ড, গ্রুপ, নোটিফিকেশন */
 let links=[],groups=[],joinsIn=[],joinsOut=[],unsubs=[],redraw=()=>{};
@@ -395,12 +419,25 @@ function community(){
 }
 const groupPage=id=>function page(){
   const g=groups.find(x=>x.id===id);
-  if(g&&isMember(g))return chat(F.collection(db,"groups",id,"chat"),chatHead(g.name,btn("সদস্য",()=>go(membersPage(id)),"mini")),g.owner===user.uid);
+  if(g&&isMember(g)){
+    const sub=el("small"),title=btn(null,()=>go(membersPage(id)),"chattitle");
+    add(title,el("b",g.name),sub);
+    const c=chat(F.collection(db,"groups",id,"chat"),[add(el("div",null,"chathead"),title,btn("ⓘ",()=>go(membersPage(id)),"mini"))],g.owner===user.uid,id);
+    redraw=()=>{
+      const now=groups.find(x=>x.id===id);
+      if(!now||!isMember(now))return paint();
+      const n=now.members.filter(u=>online.has(u)).length;
+      sub.textContent=n?"● "+bn(n)+" জন অনলাইন":bn(now.members.length)+" জন সদস্য";
+      c.apply();
+    };
+    return redraw();
+  }
   const box=el("div");v.replaceChildren(box);
   redraw=()=>{
     const g=groups.find(x=>x.id===id);
     if(!g)return box.replaceChildren(el("p","গ্রুপটি পাওয়া যায়নি।"));
     if(isMember(g))return paint();
+    if(g.banned?.includes(user.uid))return box.replaceChildren(el("h2",g.name),el("p","অ্যাডমিন আপনাকে এই গ্রুপ থেকে বাদ দিয়েছেন।","card"));
     const open=g.type==="public",asked=joinsOut.find(j=>j.gid===id);
     const act=async f=>{b.disabled=true;try{await f()}catch(e){b.disabled=false;fail(e)}};
     const b=open?btn("যোগ দিন",()=>act(()=>F.updateDoc(groupRef(id),{members:[...g.members,user.uid]})),"main")
@@ -411,22 +448,91 @@ const groupPage=id=>function page(){
   };
   redraw();
 };
+const findGroup=id=>groups.find(x=>x.id===id);
+const gone=box=>box.replaceChildren(el("p","গ্রুপটি আর নেই বা আপনি সদস্য নন।"));
+const change=(id,data)=>F.updateDoc(groupRef(id),data).catch(fail);
+/* সদস্য তালিকা */
 const membersPage=id=>function page(){
-  const box=el("div");v.replaceChildren(box);
+  const box=el("div");v.replaceChildren(box);let turn=0;
+  redraw=async()=>{
+    const g=findGroup(id),mine=++turn;
+    if(!g||!isMember(g))return gone(box);
+    const people=await Promise.all(g.members.map(info));
+    if(mine!==turn)return;
+    const owner=g.owner===user.uid,n=g.members.filter(u=>online.has(u)).length;
+    people.sort((a,b)=>(b.uid===g.owner)-(a.uid===g.owner)||online.has(b.uid)-online.has(a.uid));
+    const asks=owner?joinsIn.filter(j=>j.gid===id):[];
+    box.replaceChildren(el("h2",g.name),el("p",bn(g.members.length)+" জন সদস্য"+(n?" · "+bn(n)+" জন অনলাইন":""),"muted"),
+      add(el("div",null,"filters"),btn("➕ সদস্য যোগ",()=>go(addPage(id)),"mini"),...(owner?[btn("⚙️ সেটিংস",()=>go(settingsPage(id)),"mini")]:[])),
+      ...(asks.length?[el("h3","জয়েন রিকোয়েস্ট"),...asks.map(j=>person({name:j.name,pic:j.pic,uid:j.uid},...joinButtons(j)))]:[]),
+      el("h3","সদস্য"),
+      ...people.map((p,k)=>{
+        const uid=p.uid,r=rights(g,uid);
+        const sub=[uid===g.owner?"অ্যাডমিন":"",online.has(uid)?"অনলাইন":"",!r.text?"লেখা বন্ধ":"",!r.img?"ছবি বন্ধ":""].filter(Boolean).join(" · ")||"সদস্য";
+        return memberRow(p,sub,()=>go(memberPage(id,p)));
+      }),
+      ...(owner?[]:[btn("গ্রুপ ছাড়ুন",async()=>{
+        if(!await ask("গ্রুপ ছাড়বেন?","ছাড়ুন"))return;
+        try{await F.updateDoc(groupRef(id),{members:g.members.filter(x=>x!==user.uid)});history.go(-2)}catch(e){fail(e)}
+      },"danger")]));
+  };
+  redraw();
+};
+/* একজন সদস্য: প্রোফাইল ও অ্যাডমিনের নিয়ন্ত্রণ */
+const memberPage=(id,p)=>function page(){
+  const top=el("div",null,"card userpage"),box=el("div");v.replaceChildren(top,box);
+  add(top,face(p),el("h2",p.name),medals(p.badges,"big"),btn("প্রোফাইল দেখুন",()=>go(profilePage(p)),"mini"));
   redraw=()=>{
-    const g=groups.find(x=>x.id===id);
-    if(!g)return box.replaceChildren(el("p","গ্রুপটি আর নেই।"));
-    const owner=g.owner===user.uid,ref=F.doc(db,"groups",id),list=friends();
-    const leave=owner?btn("গ্রুপ মুছুন",async()=>{
-      if(!await ask("গ্রুপ ও সব বার্তা মুছবেন?","মুছুন"))return;
-      try{const m=await F.getDocs(F.collection(db,"groups",id,"chat"));await Promise.all(m.docs.map(d=>F.deleteDoc(d.ref)));await F.deleteDoc(ref);history.go(-2)}catch(e){fail(e)}
-    }):btn("গ্রুপ ছাড়ুন",async()=>{
-      if(!await ask("গ্রুপ ছাড়বেন?","ছাড়ুন"))return;
-      try{await F.updateDoc(ref,{members:g.members.filter(x=>x!==user.uid)});history.go(-2)}catch(e){fail(e)}
-    });
-    box.replaceChildren(el("h2",g.name),el("p","সদস্য: "+bn(g.members.length)+" জন","muted"),
-      ...(owner?joinsIn.filter(j=>j.gid===id).map(j=>person({name:j.name,pic:j.pic,uid:j.uid},...joinButtons(j))):[]),
-      ...(list.length?list.map(f=>g.members.includes(f.id)?person(f,el("small","আছে")):owner?person(f,btn("যোগ করুন",()=>F.updateDoc(ref,{members:[...g.members,f.id]}).catch(fail),"mini")):person(f,el("small","নেই"))):[el("p","যোগ করতে আগে ফ্রেন্ড বানান।","muted")]),leave);
+    const g=findGroup(id);
+    if(!g||!isMember(g))return gone(box);
+    if(g.owner!==user.uid||p.uid===user.uid)return box.replaceChildren();
+    if(!g.members.includes(p.uid))return box.replaceChildren(el("p","ইনি আর সদস্য নন।","card"));
+    const toggle=(label,key)=>{
+      const off=g[key]?.includes(p.uid);
+      return btn(label+": "+(off?"বন্ধ ⛔":"চালু ✅"),()=>change(id,{[key]:off?g[key].filter(x=>x!==p.uid):[...(g[key]||[]),p.uid]}));
+    };
+    box.replaceChildren(el("h3","অনুমতি"),toggle("লেখা পাঠানো","noText"),toggle("ছবি পাঠানো","noImg"),
+      ...(g.textBy==="admin"||g.imgBy==="admin"?[el("p","গ্রুপ সেটিংসে “শুধু অ্যাডমিন” থাকলে সেটিই কার্যকর হবে।","muted")]:[]),
+      btn("গ্রুপ থেকে বের করুন",async()=>{
+        if(!await ask(p.name+"-কে বের করবেন? তিনি আবার যোগ দিতে পারবেন না।","বের করুন"))return;
+        try{await F.updateDoc(groupRef(id),{members:g.members.filter(x=>x!==p.uid),banned:[...(g.banned||[]),p.uid]});history.back()}catch(e){fail(e)}
+      },"danger"));
+  };
+  redraw();
+};
+/* ফ্রেন্ডদের যোগ করা */
+const addPage=id=>function page(){
+  const box=el("div");v.replaceChildren(el("h2","সদস্য যোগ"),box);
+  redraw=()=>{
+    const g=findGroup(id);
+    if(!g||!isMember(g))return gone(box);
+    if(g.owner!==user.uid)return box.replaceChildren(el("p","শুধু অ্যাডমিন সদস্য যোগ করতে পারেন।","card"));
+    const list=friends().filter(f=>!g.members.includes(f.id)&&!g.banned?.includes(f.id));
+    box.replaceChildren(...(list.length?list.map(f=>person(f,btn("যোগ করুন",()=>change(id,{members:[...g.members,f.id]}),"mini"))):[el("p","যোগ করার মতো কোনো ফ্রেন্ড নেই।","muted")]));
+  };
+  redraw();
+};
+/* গ্রুপ সেটিংস (শুধু অ্যাডমিন) */
+const settingsPage=id=>function page(){
+  const box=el("div");v.replaceChildren(el("h2","গ্রুপ সেটিংস"),box);let turn=0;
+  redraw=async()=>{
+    const g=findGroup(id),mine=++turn;
+    if(!g||g.owner!==user.uid)return gone(box);
+    const banned=await Promise.all((g.banned||[]).map(info));
+    if(mine!==turn)return;
+    const who=(label,key)=>{
+      const s=el("select");s.add(new Option("সবাই","all"));s.add(new Option("শুধু অ্যাডমিন","admin"));s.value=g[key]||"all";s.onchange=()=>change(id,{[key]:s.value});
+      return add(el("label",label,"card"),s);
+    };
+    box.replaceChildren(who("কে লিখতে পারবে","textBy"),who("কে ছবি পাঠাতে পারবে","imgBy"),
+      el("h3","বাদ দেওয়া সদস্য"),...(banned.length?banned.map(p=>person(p,btn("ফিরতে দিন",()=>change(id,{banned:g.banned.filter(x=>x!==p.uid)}),"mini"))):[el("p","কেউ নেই।","muted")]),
+      btn("গ্রুপ মুছুন",async()=>{
+        if(!await ask("গ্রুপ ও সব বার্তা মুছবেন?","মুছুন"))return;
+        try{
+          for(const sub of["chat","reads"]){const m=await F.getDocs(F.collection(db,"groups",id,sub));await Promise.all(m.docs.map(d=>F.deleteDoc(d.ref)))}
+          await F.deleteDoc(groupRef(id));history.go(-3);
+        }catch(e){fail(e)}
+      },"danger"));
   };
   redraw();
 };
@@ -506,6 +612,41 @@ function badgePage(){
       const card=add(btn(null,()=>showBadge(id,icon,name,rule,have[id]?"অর্জিত: "+new Date(have[id]).toLocaleDateString("bn-BD"):"বাকি "+bn(goal-n)+"টি",!!have[id]),"card medal"+(have[id]?"":" locked")),badgeArt(id,icon,"medalicon"),el("b",name),el("small",rule),have[id]?el("small","✓ অর্জিত"):add(el("div"),m,el("small",bn(n)+" / "+bn(goal))));
       return card;
     })));
+}
+
+/* অনলাইন অবস্থা (Realtime Database; config-এ databaseURL না থাকলে বন্ধ থাকে) */
+let online=new Set(),RT=null,presOff=[],myConn=null;
+const hidden=()=>{try{return localStorage.getItem("hide-online")==="1"}catch(e){return false}};
+async function stopPresence(){
+  presOff.forEach(f=>f());presOff=[];online=new Set();
+  const c=myConn;myConn=null;if(c)await RT.remove(c).catch(()=>{});
+}
+async function startPresence(){
+  await stopPresence();if(!user||!firebaseConfig.databaseURL)return;
+  try{
+    RT=RT||await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js");
+    const r=RT.getDatabase(app),uid=user.uid;
+    presOff.push(RT.onValue(RT.ref(r,"presence"),s=>{online=new Set(Object.keys(s.val()||{}));redraw()},e=>console.warn(e.code)));
+    if(!hidden())presOff.push(RT.onValue(RT.ref(r,".info/connected"),c=>{
+      if(!c.val())return;
+      const me=RT.push(RT.ref(r,"presence/"+uid));myConn=me;
+      RT.onDisconnect(me).remove().then(()=>RT.set(me,true)).catch(e=>console.warn(e.code));
+    }));
+  }catch(e){console.warn(e)}
+}
+/* গ্রুপের অনুমতি */
+const rights=(g,uid)=>{const own=g.owner===uid;return{
+  text:own||(g.textBy!=="admin"&&!g.noText?.includes(uid)),
+  img:own||(g.imgBy!=="admin"&&!g.noImg?.includes(uid))}};
+const peopleCache={};
+const info=async uid=>peopleCache[uid]||(peopleCache[uid]=await F.getDoc(F.doc(db,"people",uid.slice(0,8))).then(d=>d.exists()?d.data():{uid,name:"সদস্য",pic:""}).catch(()=>({uid,name:"সদস্য",pic:""})));
+const face=(p,isOn)=>{const i=el("img",null,"av");i.src=p.pic||"icon-192.png";i.alt="";return add(el("span",null,"face"+(isOn?" on":"")),i)};
+const memberRow=(p,sub,f)=>add(btn(null,f,"chatrow"),face(p,online.has(p.uid)),add(el("span",null,"grow"),el("b",p.name),el("small",sub)),el("span","›","muted"));
+async function seenList(uids){
+  const people=await Promise.all(uids.map(info));
+  const d=el("dialog",null,"ask");
+  add(d,el("p","দেখেছেন"),add(el("div",null,"picks"),...people.map(p=>add(el("div",null,"seenrow"),face(p),el("span",p.name)))),btn("বন্ধ করুন",()=>d.close(),"main"));
+  d.onclose=()=>d.remove();document.body.append(d);d.showModal();
 }
 
 /* ভর্তি পরীক্ষার তারিখ: বিজ্ঞপ্তি বদলালে এখানে বদলান */
@@ -676,11 +817,14 @@ function account(){
   box.replaceChildren(view,medals(equipped().join(",")),el("div",user.email,"muted"),file,name,save,note);
 }
 setInterval(()=>{const w=$("wait");if(w&&remain())w.textContent=waitText()},30000);
+const shown=el("select");shown.id="online";shown.add(new Option("দেখান",""));shown.add(new Option("লুকান","1"));shown.value=hidden()?"1":"";
+shown.onchange=()=>{try{localStorage.setItem("hide-online",shown.value)}catch(e){}startPresence()};
+$("sound").closest(".card").after(add(el("div",null,"card"),Object.assign(el("label","আমার অনলাইন অবস্থা"),{htmlFor:"online"}),shown));
 $("sound").value=mute;
 $("sound").onchange=e=>{mute=e.target.value;try{localStorage.setItem("sound",mute)}catch(x){}play(660,880)};
 $("theme").value=document.documentElement.dataset.theme||"";
 $("theme").onchange=e=>{const t=e.target.value;t?document.documentElement.dataset.theme=t:delete document.documentElement.dataset.theme;try{localStorage.setItem("theme",t)}catch(x){}};
-$("auth").onclick=()=>user?signOut(auth):signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>alert("লগইন হয়নি: "+e.code));
+$("auth").onclick=()=>user?stopPresence().finally(()=>signOut(auth)):signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>alert("লগইন হয়নি: "+e.code));
 onAuthStateChanged(auth,async u=>{
   const was=user;user=u;profile=null;
   $("auth").textContent=u?"লগআউট":"Google দিয়ে লগইন";
@@ -689,7 +833,7 @@ onAuthStateChanged(auth,async u=>{
     try{const d=await F.getDoc(F.doc(db,"users",u.uid));if(d.exists())P=d.data();else await F.setDoc(F.doc(db,"users",u.uid),P);store();if(award())sync()}catch(e){alert("অগ্রগতি আনা যায়নি: "+e.code)}
     try{profile=(await F.getDoc(F.doc(db,"profiles",u.uid))).data()||null}catch(e){console.warn(e)}
   }else if(was){P=blank();store()}
-  startSocial();
+  startSocial();startPresence();
   const f=stack[stack.length-1];if(f===home||f===account||f===wrong||f===community||f===notifications||f===friendsPage||f===globalChat||f===badgePage)paint();
 });
 paint();
