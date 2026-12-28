@@ -20,7 +20,7 @@ button{text-align:left}button:disabled{cursor:default}
 .sel i{background:var(--text);border-color:var(--text);color:var(--card)}
 .ok{border:2px solid var(--ok)}.ok i{background:var(--ok);border-color:var(--ok);color:var(--card)}
 .no{border:2px solid var(--bad)}.no i{background:var(--bad);border-color:var(--bad);color:var(--card)}
-.dots{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.dots{display:flex;gap:6px;margin:12px 0;overflow-x:auto;position:relative;padding:4px}
 .dots button{width:40px;height:40px;padding:0;margin:0;text-align:center;border-radius:50%}
 .dots .done{background:var(--text);color:var(--card)}.dots .now{border:3px solid var(--ring)}
 [hidden]{display:none!important}
@@ -75,3 +75,25 @@ button.send{width:auto;flex:none;margin:0;min-height:50px;padding:8px 16px}
 .zoom{border:0;padding:0;background:none;max-width:96vw;max-height:96vh}.zoom img{display:block;max-width:96vw;max-height:92vh}
 .zoom::backdrop{background:#000d}
 @media(max-width:600px){.composer{bottom:calc(74px + env(safe-area-inset-bottom))}}
+/* প্রশ্নের ডট ও নিশ্চিতকরণ বক্স */
+.dots button{flex:none}
+.dots button.right{background:var(--ok);border-color:var(--ok);color:var(--card)}
+.dots button.wrong{background:var(--bad);border-color:var(--bad);color:var(--card)}
+.dots button.now{border:3px solid var(--ring)}
+.ask{width:min(320px,90vw);background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:16px;padding:18px;text-align:center}
+.ask p{margin:0 0 12px;white-space:pre-line;font-weight:600}
+.ask button{margin:0;text-align:center}
+.ask::backdrop{background:#0008}
+/* রেজাল্ট কার্ড */
+.result{text-align:center;color:#fff;border-radius:24px;padding:22px 16px;margin:8px 0 14px;background:linear-gradient(145deg,#3b2fc0,#8a2fb0 55%,#c2306e)}
+.result h2{margin:0 0 12px}.result p{margin:8px 0}
+.score{width:190px;height:190px;margin:0 auto;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#ffd34d calc(var(--p)*1%),#ffffff33 0)}
+.score span{width:154px;height:154px;border-radius:50%;background:#2a1f7a;display:flex;flex-direction:column;justify-content:center;line-height:1.2}
+.score b{font-size:56px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{border-radius:14px;padding:8px}.tile b{display:block;font-size:28px}
+.tile.g{background:#16794c}.tile.r{background:#c62828}.tile.y{background:#8a5a00}
+.filters{display:flex;gap:8px;margin:10px 0}.filters button{flex:1}
+.filters button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.rise{animation:rise .6s cubic-bezier(.2,1.4,.4,1)}
+@keyframes rise{from{opacity:0;transform:translateY(60px) scale(.9)}}

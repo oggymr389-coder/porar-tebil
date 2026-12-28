@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <header><h1><img class="nv" src="icon-192.png" alt="">পড়ার টেবিল</h1><nav><button id="t-home"><img class="nv" src="ic-home.png" alt="">হোম</button><button id="t-wrong"><img class="nv" src="ic-wrong.png" alt="">ভুল</button><button id="t-me"><img class="nv" src="ic-profile.png" alt="">প্রোফাইল</button></nav></header>
@@ -303,7 +303,7 @@ function setup(name){return async function screen(){
 function run(list,exam,neg,secs){
   if(live){if(!confirm("চলমান পরীক্ষা বাতিল করবেন?"))return;live=0}
   clearInterval(timer);
-  const picked=[];let i=0,over=false,left=secs||list.length*45,result="";
+  const picked=[],start=Date.now();let view="card",filter="all",stats,popped=false,i=0,over=false,left=secs||list.length*45;
   const end=Date.now()+left*1000;
   const clock=el("b");
   const tick=()=>clock.textContent=exam&&!over?bn(Math.floor(left/60))+" মিনিট "+bn(left%60)+" সেকেন্ড":"";
@@ -330,10 +330,33 @@ function run(list,exam,neg,secs){
     if(exam)list.forEach((q,k)=>record(k));
     save();
     const r=list.filter((q,k)=>picked[k]===q.answer).length, w=list.filter((q,k)=>picked[k]!=null&&picked[k]!==q.answer).length;
-    result="প্রাপ্ত নম্বর: "+bn(r-w*neg)+" / "+bn(list.length)+"\nসঠিক "+bn(r)+", ভুল "+bn(w)+", বাদ "+bn(list.length-r-w);
-    i=0;play(523,659,784);if(stack[stack.length-1]===draw)paint();
+    stats={r,w,sk:list.length-r-w,score:r-w*neg,time:Math.round((Date.now()-start)/1000)};
+    i=0;view="card";play(523,659,784);if(stack[stack.length-1]===draw)paint();
   }
+  /* রেজাল্ট কার্ড */
+  function card(){
+    const {r,w,sk,score,time}=stats,pct=Math.round(Math.max(0,score)/list.length*100);
+    const anim=!popped&&!matchMedia("(prefers-reduced-motion:reduce)").matches;popped=true;
+    const big=el("b",bn(anim?0:score)),ring=add(el("div",null,"score"),add(el("span"),big,el("small","/ "+bn(list.length))));
+    ring.style.setProperty("--p",anim?0:pct);
+    if(anim){const t0=Date.now(),t=setInterval(()=>{const k=Math.min(1,(Date.now()-t0)/1200),e=1-(1-k)**3;ring.style.setProperty("--p",pct*e);big.textContent=bn(k<1?Math.round(score*e):score);if(k===1)clearInterval(t)},30)}
+    const tile=(n,label,cls)=>add(el("div",null,"tile "+cls),el("b",bn(n)),el("span",label));
+    v.replaceChildren(add(el("div",null,"result"+(anim?" rise":"")),
+      el("h2",pct>=80?"🏆 দারুণ!":pct>=60?"🎉 ভালো হয়েছে":pct>=40?"👍 আরেকটু চেষ্টা":"💪 হাল ছেড়ো না"),ring,el("p",bn(pct)+"% নম্বর"),
+      add(el("div",null,"tiles"),tile(r,"সঠিক","g"),tile(w,"ভুল","r"),tile(sk,"স্কিপ","y")),
+      el("p","সময়: "+bn(Math.floor(time/60))+" মিনিট "+bn(time%60)+" সেকেন্ড"+(neg&&w?" · নেগেটিভে কাটা "+bn(w*neg):""))),
+      btn("প্রশ্ন দেখুন",()=>{view="review";filter="all";i=0;draw()},"main"));
+    scrollTo(0,0);
+  }
+  const match=(k,f)=>f==="all"||(f==="skip"?picked[k]==null:picked[k]!=null&&picked[k]!==list[k].answer);
   function draw(){
+    if(over&&view==="card")return card();
+    const ids=list.map((x,k)=>k).filter(k=>!over||match(k,filter));
+    const chips=over?[btn("← রেজাল্ট",()=>{view="card";draw()},"mini"),add(el("div",null,"filters"),...[["all","সব"],["wrong","ভুল"],["skip","স্কিপ"]].map(([f,t])=>{
+      const c=btn(t+" ("+bn(list.filter((x,k)=>match(k,f)).length)+")",()=>{filter=f;i=list.findIndex((x,k)=>match(k,f));draw()},"mini");c.setAttribute("aria-pressed",filter===f);return c}))]:[];
+    if(!ids.length)return v.replaceChildren(...chips,el("p",filter==="wrong"?"কোনো ভুল নেই 🎉":"কোনো প্রশ্ন স্কিপ করা হয়নি।","card"));
+    if(!ids.includes(i))i=ids[0];
+    const at=ids.indexOf(i);
     const q=list[i];tick();
     if(!over){mark(q.id);store();sync()}
     const note=P.marks?.[q.id];
@@ -348,16 +371,16 @@ function run(list,exam,neg,secs){
       const cls=shown()?(j===q.answer?" ok":j===picked[i]?" no":""):(j===picked[i]?" sel":"");
       const anim=fx&&(j===picked[i]?(shown()&&j!==q.answer?" shake":" pop"):"");
       return add(btn(null,()=>{if(shown())return;picked[i]=j;if(!exam){record(i);save();j===q.answer?play(660,880):play(220)}else play(440);fx="pop";draw()},"opt"+cls+(anim||"")),el("i",K[j]),el("span",o+(shown()&&j===q.answer?" ✓":cls===" no"?" ✗":"")))});
-    const prev=btn("← আগের প্রশ্ন",()=>{i--;draw()}),next=btn("পরের প্রশ্ন →",()=>{i++;draw()});
-    prev.disabled=i===0;next.hidden=i===list.length-1;
+    const prev=btn("← আগের প্রশ্ন",()=>{i=ids[at-1];draw()}),next=btn("পরের প্রশ্ন →",()=>{i=ids[at+1];draw()});
+    prev.disabled=at===0;next.hidden=at===ids.length-1;
     const dots=el("div",null,"dots");
-    list.forEach((x,k)=>dots.append(btn(bn(k+1),()=>{i=k;draw()},(picked[k]==null?"":over||!exam?(picked[k]===x.answer?"right":"wrong"):"done")+(k===i?" now":""))));
-    v.replaceChildren(...(over?[el("div",result,"card")]:[]),add(el("div",null,"bar"),el("span","প্রশ্ন "+bn(i+1)+" / "+bn(list.length)),clock),el("div",q.q,"card"),...opts,
+    ids.forEach(k=>{const x=list[k];dots.append(btn(bn(k+1),()=>{i=k;draw()},(picked[k]==null?"":over||!exam?(picked[k]===x.answer?"right":"wrong"):"done")+(k===i?" now":"")))});
+    v.replaceChildren(...chips,add(el("div",null,"bar"),el("span","প্রশ্ন "+bn(i+1)+" / "+bn(list.length)),clock),el("div",q.q,"card"),...opts,
       ...(shown()&&q.explanation?[el("p","ব্যাখ্যা: "+q.explanation,"muted")]:[]),add(el("div",null,"bar"),prev,next),...extra,dots,
       ...(over?[]:[btn("শেষ করুন",async()=>{
         const rest=list.filter((x,k)=>picked[k]==null).length;
         if(await ask("শেষ করবেন?"+(rest?"\n"+bn(rest)+"টি প্রশ্নের উত্তর দেওয়া বাকি।":""),"শেষ করুন"))finish()},"main")]));
-    const now=dots.children[i];dots.scrollLeft=now.offsetLeft-(dots.clientWidth-now.offsetWidth)/2;
+    const now=dots.children[at];dots.scrollLeft=now.offsetLeft-(dots.clientWidth-now.offsetWidth)/2;
     fx="";
   }
   go(draw);
