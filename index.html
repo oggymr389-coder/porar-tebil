@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.json?v=2">
 <link rel="icon" href="icon-192.png?v=2">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <header><h1><img class="nv" src="icon-192.png" alt="">পড়ার টেবিল</h1><nav><button id="t-home"><img class="nv" src="ic-home.png" alt="">হোম</button><button id="t-wrong"><img class="nv" src="ic-wrong.png" alt="">ভুল</button><button id="t-me"><img class="nv" src="ic-profile.png" alt="">প্রোফাইল</button></nav></header>
@@ -65,7 +65,7 @@ const closeAsk=()=>document.querySelectorAll("dialog.ask").forEach(d=>d.close())
 const stack=[home];
 function paint(){
   const f=stack[stack.length-1], me=f===account;
-  stopChat();stopChat=()=>{};closeAsk();
+  stopChat();stopChat=()=>{};redraw=()=>{};closeAsk();
   v.hidden=me;$("me").hidden=!me;$("back").hidden=stack.length<2;
   [["t-home",home],["t-wrong",wrong],["t-me",account]].forEach(([id,s])=>$(id).toggleAttribute("aria-current",f===s));
   f();scrollTo(0,0);
@@ -96,19 +96,20 @@ function stats(){
   h.replaceChildren(ring,t);
 }
 function home(){
-  const top=add(el("div",null,"top"),add(el("div"),el("div","স্বাগতম"),el("b",myName())),add(btn(null,()=>go(account),"back"),avatar()));
+  const top=add(el("div",null,"top"),add(el("div"),el("div","স্বাগতম"),el("b",myName())),add(el("div",null,"actions"),btn("🔔",()=>go(notifications),"mini bell"),add(btn(null,()=>go(account),"back"),avatar())));
+  top.querySelector(".bell").id="bell";
   const hero=el("div",null,"hero");hero.id="hero";
   const grid=el("div",null,"grid");
   SUBJECTS.forEach(([name,icon,color])=>{
     name=name.normalize();
-    const b=btn(null,()=>go(setup(name))), n=el("small","…"), m=el("span",null,"meter"), u=el("u"), t=P.by?.[name], pct=t?Math.round(t[1]*100/t[0]):0;
-    b.style.setProperty("--c",color);u.style.width=pct+"%";m.append(u);
+    const b=btn(null,()=>go(setup(name))), n=el("small","…"), m=el("span",null,"meter"), u=el("u"), done=ansMap()[name]?.length||0;
+    b.style.setProperty("--c",color);u.style.width="0%";m.append(u);
     grid.append(add(b,ico(FILES[SUBJECTS.findIndex(x=>x[0].normalize()===name)],"subic"),el("div",name),n,m));
-    F.getCountFromServer(F.query(col(),F.where("subject","==",name))).then(r=>n.textContent=bn(r.data().count)+"টি প্রশ্ন"+(t?", সঠিক "+bn(pct)+"%":"")).catch(()=>n.textContent="গোনা যায়নি");
+    F.getCountFromServer(F.query(col(),F.where("subject","==",name))).then(r=>{const all=r.data().count,d=Math.min(done,all);n.textContent="উত্তর "+bn(d)+" / "+bn(all)+"টি প্রশ্ন";u.style.width=(all?d*100/all:0)+"%"}).catch(()=>n.textContent="গোনা যায়নি");
   });
   const tools=el("div",null,"grid");
   [["model","মডেল টেস্ট",model],["weak","দুর্বল অধ্যায়",report],["star","তারা দেওয়া প্রশ্ন",marked],["formula","সূত্র খাতা",formulas],["leader","লিডার বোর্ড",board],["community","কমিউনিটি",community]].forEach(([n,t,f])=>tools.append(add(btn(null,()=>go(f),"tool"),ico(n),el("span",t))));
-  v.replaceChildren(top,hero,countdown(),tools,el("h2","বিষয়সমূহ"),grid);stats();
+  v.replaceChildren(top,hero,countdown(),tools,el("h2","বিষয়সমূহ"),grid);stats();updateBell();
 }
 const byIds=async ids=>(await Promise.all(ids.map(id=>F.getDoc(F.doc(db,"questions",id))))).filter(d=>d.exists()).map(d=>({id:d.id,...d.data()}));
 const due=()=>P.wrong.filter(id=>!P.srs?.[id]||P.srs[id].d<=day());
@@ -170,9 +171,8 @@ function board(){
 /* কমিউনিটি: বার্তা ও ছবি এত ঘণ্টা পর মুছে যায় (Rules-এও একই সংখ্যা রাখুন) */
 const HOURS=24;
 let stopChat=()=>{};
-function community(){
-  if(!user)return v.replaceChildren(el("h2","কমিউনিটি"),el("p","কথা বলতে প্রোফাইল থেকে লগইন করুন।"));
-  const list=el("div","লোড হচ্ছে…","chat"),text=el("textarea"),file=el("input"),ref=F.collection(db,"chat");
+function chat(ref,head,canModerate){
+  const list=el("div","লোড হচ্ছে…","chat"),text=el("textarea"),file=el("input");
   text.rows=1;text.maxLength=1000;text.placeholder="বার্তা লিখুন";text.setAttribute("aria-label","বার্তা");
   file.type="file";file.accept="image/*";file.hidden=true;
   const chosen=el("div",null,"chosen");chosen.hidden=true;
@@ -198,10 +198,10 @@ function community(){
   text.oninput=()=>{text.style.height="";text.style.height=Math.min(120,text.scrollHeight+2)+"px"};
   text.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&matchMedia("(pointer:fine)").matches){e.preventDefault();send.click()}};
   const bar=add(el("div",null,"composer"),chosen,add(el("div",null,"row"),attach,file,text,send));
-  v.replaceChildren(el("h2","কমিউনিটি"),el("p","বার্তা ও ছবি "+bn(HOURS)+" ঘণ্টা পর মুছে যায়।","muted"),list,bar);
+  v.replaceChildren(...head,el("p","বার্তা ও ছবি "+bn(HOURS)+" ঘণ্টা পর মুছে যায়।","muted"),list,bar);
 
   const cutoff=()=>new Date(Date.now()-HOURS*36e5);
-  const admin=user.email?.toLowerCase()===ADMIN_EMAIL.toLowerCase();
+  const admin=canModerate;
   let stick=true,count=30,unsub=()=>{},items=[],full=false;
   /* মেয়াদ শেষ হওয়া বার্তা মোছা */
   const sweep=()=>F.getDocs(F.query(ref,F.where("at","<",cutoff()),F.limit(50))).then(s=>s.docs.forEach(d=>F.deleteDoc(d.ref).catch(()=>{}))).catch(()=>{});
@@ -244,6 +244,105 @@ function community(){
   const every=setInterval(()=>{stick=near();render();sweep()},60000);
   stopChat=()=>{unsub();clearInterval(every)};
 }
+/* ফ্রেন্ড, গ্রুপ, নোটিফিকেশন */
+let links=[],groups=[],unsubs=[],redraw=()=>{},tab="all";
+const isAdminUser=()=>user?.email?.toLowerCase()===ADMIN_EMAIL.toLowerCase();
+const myCode=()=>user.uid.slice(0,8);
+const myPic=()=>profile?.pic||user.photoURL||"";
+const pairId=(a,b)=>a<b?a+"_"+b:b+"_"+a;
+const other=l=>l.from===user.uid?{id:l.to,name:l.toName,pic:l.toPic}:{id:l.from,name:l.fromName,pic:l.fromPic};
+const friends=()=>links.filter(l=>l.status==="accepted").map(other);
+const fail=e=>alert("হয়নি: "+(e.code||e.message));
+const publishMe=()=>user&&F.setDoc(F.doc(db,"people",myCode()),{uid:user.uid,name:myName().slice(0,30),pic:myPic()}).catch(e=>console.warn(e));
+const seenKey=()=>"seen-notes-"+user.uid;
+const seenNotes=()=>{try{return JSON.parse(localStorage.getItem(seenKey()))||[]}catch(e){return[]}};
+function notes(){
+  if(!user)return[];
+  return[
+    ...links.filter(l=>l.status==="pending"&&l.to===user.uid).map(l=>({id:"r"+l.id,link:l,text:l.fromName+" ফ্রেন্ড রিকোয়েস্ট পাঠিয়েছে"})),
+    ...links.filter(l=>l.status==="accepted"&&l.from===user.uid).map(l=>({id:"a"+l.id,text:l.toName+" আপনার রিকোয়েস্ট গ্রহণ করেছে"})),
+    ...groups.filter(g=>g.owner!==user.uid).map(g=>({id:"g"+g.id,group:g,text:"আপনাকে “"+g.name+"” গ্রুপে যোগ করা হয়েছে"}))];
+}
+const unread=()=>{const s=seenNotes();return notes().filter(n=>n.link||!s.includes(n.id)).length};
+function updateBell(){const b=$("bell");if(!b)return;const n=unread();b.replaceChildren("🔔",...(n?[el("span",bn(n),"badge")]:[]));b.setAttribute("aria-label","নোটিফিকেশন "+bn(n)+"টি")}
+function stopSocial(){unsubs.forEach(f=>f());unsubs=[];links=[];groups=[]}
+function startSocial(){
+  stopSocial();if(!user)return;publishMe();
+  const watch=(name,field,set)=>unsubs.push(F.onSnapshot(F.query(F.collection(db,name),F.where(field,"array-contains",user.uid)),s=>{set(s.docs.map(d=>({id:d.id,...d.data()})));updateBell();redraw()},e=>console.warn(name,e.code)));
+  watch("links","users",x=>links=x);watch("groups","members",x=>groups=x);
+}
+const person=(p,...actions)=>{const i=el("img",null,"av");i.src=p.pic||"icon-192.png";i.alt="";return add(el("div",null,"card person"),i,el("span",p.name),...actions)};
+const requestButtons=l=>[btn("গ্রহণ",()=>F.updateDoc(F.doc(db,"links",l.id),{status:"accepted"}).catch(fail),"mini"),btn("বাতিল",()=>F.deleteDoc(F.doc(db,"links",l.id)).catch(fail),"mini")];
+function notifications(){
+  const box=el("div");
+  v.replaceChildren(el("h2","নোটিফিকেশন"),box);
+  redraw=()=>{
+    const list=notes();
+    box.replaceChildren(...(list.length?list.map(n=>add(el("div",null,"card"),el("div",n.text),...(n.link?requestButtons(n.link):n.group?[btn("গ্রুপ খুলুন",()=>go(groupPage(n.group.id)),"mini")]:[]))):[el("p","নতুন কিছু নেই।","muted")]));
+    try{localStorage.setItem(seenKey(),JSON.stringify(list.filter(n=>!n.link).map(n=>n.id)))}catch(e){}
+  };
+  redraw();
+}
+function community(){
+  if(!user)return v.replaceChildren(el("h2","কমিউনিটি"),el("p","কথা বলতে প্রোফাইল থেকে লগইন করুন।"));
+  const tabs=add(el("div",null,"filters"),...[["all","সবার চ্যাট"],["groups","গ্রুপ"],["friends","ফ্রেন্ড"]].map(([k,t])=>{const b=btn(t,()=>{tab=k;paint()},"mini");b.setAttribute("aria-pressed",tab===k);return b}));
+  const head=[el("h2","কমিউনিটি"),tabs];
+  if(tab==="all")return chat(F.collection(db,"chat"),head,isAdminUser());
+  const box=el("div"),input=el("input"),isGroup=tab==="groups";
+  input.maxLength=isGroup?40:8;input.placeholder=isGroup?"নতুন গ্রুপের নাম":"ফ্রেন্ডের কোড";input.setAttribute("aria-label",input.placeholder);
+  const go_=btn(isGroup?"গ্রুপ বানান":"রিকোয়েস্ট পাঠান",async()=>{
+    const val=input.value.trim();if(!val)return;go_.disabled=true;
+    try{
+      if(isGroup)await F.addDoc(F.collection(db,"groups"),{name:val,owner:user.uid,members:[user.uid],at:F.serverTimestamp()});
+      else{
+        const d=await F.getDoc(F.doc(db,"people",val));
+        if(!d.exists())throw new Error("এই কোডে কেউ নেই।");
+        const p=d.data();
+        if(p.uid===user.uid)throw new Error("এটি আপনার নিজের কোড।");
+        const id=pairId(user.uid,p.uid);
+        if(links.some(l=>l.id===id))throw new Error("আগে থেকেই ফ্রেন্ড বা রিকোয়েস্ট আছে।");
+        await F.setDoc(F.doc(db,"links",id),{users:id.split("_"),from:user.uid,to:p.uid,fromName:myName().slice(0,30),fromPic:myPic(),toName:p.name,toPic:p.pic,status:"pending",at:F.serverTimestamp()});
+        alert("রিকোয়েস্ট পাঠানো হয়েছে।");
+      }
+      input.value="";
+    }catch(e){fail(e)}
+    go_.disabled=false},"main");
+  const code=isGroup?[]:[add(el("div",null,"card"),el("div","আমার কোড: "+myCode()),btn("কোড কপি করুন",()=>navigator.clipboard.writeText(myCode()).then(()=>alert("কপি হয়েছে।")).catch(()=>alert(myCode())),"mini"))];
+  v.replaceChildren(...head,...code,input,go_,box);
+  redraw=()=>{
+    if(isGroup)return box.replaceChildren(...(groups.length?groups.map(g=>btn(g.name+" ("+bn(g.members.length)+" জন)",()=>go(groupPage(g.id)))):[el("p","এখনো কোনো গ্রুপ নেই।","muted")]));
+    const waiting=links.filter(l=>l.status==="pending");
+    box.replaceChildren(
+      ...waiting.map(l=>l.to===user.uid?person(other(l),...requestButtons(l)):person(other(l),el("small","অপেক্ষমাণ"),btn("বাতিল",()=>F.deleteDoc(F.doc(db,"links",l.id)).catch(fail),"mini"))),
+      el("h2","ফ্রেন্ড লিস্ট"),
+      ...(friends().length?friends().map(f=>person(f,btn("সরান",async()=>{if(await ask(f.name+"-কে ফ্রেন্ড লিস্ট থেকে সরাবেন?","সরান"))F.deleteDoc(F.doc(db,"links",pairId(user.uid,f.id))).catch(fail)},"mini"))):[el("p","এখনো কোনো ফ্রেন্ড নেই।","muted")]));
+  };
+  redraw();
+}
+const groupPage=id=>function page(){
+  const g=groups.find(x=>x.id===id);
+  if(!g)return v.replaceChildren(el("p","গ্রুপটি আর নেই।"));
+  chat(F.collection(db,"groups",id,"chat"),[el("h2",g.name),btn("👥 সদস্য ও ফ্রেন্ড যোগ",()=>go(membersPage(id)),"mini")],g.owner===user.uid);
+};
+const membersPage=id=>function page(){
+  const box=el("div");v.replaceChildren(box);
+  redraw=()=>{
+    const g=groups.find(x=>x.id===id);
+    if(!g)return box.replaceChildren(el("p","গ্রুপটি আর নেই।"));
+    const owner=g.owner===user.uid,ref=F.doc(db,"groups",id),list=friends();
+    const leave=owner?btn("গ্রুপ মুছুন",async()=>{
+      if(!await ask("গ্রুপ ও সব বার্তা মুছবেন?","মুছুন"))return;
+      try{const m=await F.getDocs(F.collection(db,"groups",id,"chat"));await Promise.all(m.docs.map(d=>F.deleteDoc(d.ref)));await F.deleteDoc(ref);history.go(-2)}catch(e){fail(e)}
+    }):btn("গ্রুপ ছাড়ুন",async()=>{
+      if(!await ask("গ্রুপ ছাড়বেন?","ছাড়ুন"))return;
+      try{await F.updateDoc(ref,{members:g.members.filter(x=>x!==user.uid)});history.go(-2)}catch(e){fail(e)}
+    });
+    box.replaceChildren(el("h2",g.name),el("p","সদস্য: "+bn(g.members.length)+" জন","muted"),
+      ...(list.length?list.map(f=>g.members.includes(f.id)?person(f,el("small","আছে")):owner?person(f,btn("যোগ করুন",()=>F.updateDoc(ref,{members:[...g.members,f.id]}).catch(fail),"mini")):person(f,el("small","নেই"))):[el("p","যোগ করতে আগে ফ্রেন্ড বানান।","muted")]),leave);
+  };
+  redraw();
+};
+
 /* ভর্তি পরীক্ষার তারিখ: বিজ্ঞপ্তি বদলালে এখানে বদলান */
 const EXAMS=[["কুয়েট","2027-01-08"],["বুয়েট","2027-01-16"],["রুয়েট","2027-01-28"],["জিএসটি ‘এ’ ইউনিট","2027-03-27"]];
 function countdown(){
@@ -283,6 +382,9 @@ function chooseQuestions(list,n){
   const rank=q=>{const c=m[q.id]??(wrongIds.has(q.id)?1:null);return c==null?0:c+1};
   return mix(mix(list).sort((a,b)=>rank(a)-rank(b)||(age[a.id]??-1)-(age[b.id]??-1)).slice(0,n));
 }
+/* বিষয়ভিত্তিক উত্তর দেওয়া প্রশ্ন (প্রতিটি একবারই গোনা হয়) */
+const ansMap=()=>{try{return JSON.parse(P.ans||"{}")}catch(e){return{}}};
+function answered(subject,ids){const m=ansMap(),set=new Set(m[subject]),n=set.size;ids.forEach(id=>set.add(id));if(set.size===n)return;m[subject]=[...set];P.ans=JSON.stringify(m);store()}
 let syncLater;
 const sync=()=>{clearTimeout(syncLater);syncLater=setTimeout(()=>{if(user)F.setDoc(F.doc(db,"users",user.uid),P).catch(e=>console.warn(e))},5000)};
 function setup(name){return async function screen(){
@@ -292,6 +394,7 @@ function setup(name){return async function screen(){
     if(stack[stack.length-1]!==screen)return;
     if(!all.length)return v.replaceChildren(el("p","“"+name+"” বিষয়ে এখনো প্রশ্ন নেই।"));
     cache[name]=all;
+    const m=seenMap(),before=P.ans;answered(name,all.filter(q=>m[q.id]>0||P.wrong.includes(q.id)).map(q=>q.id));if(P.ans!==before)sync();
     const pick=items=>{const s=el("select");items.forEach(([t,x])=>s.add(new Option(t,x)));return s};
     const ch=pick([["সব অধ্যায়",""],...[...new Set(all.map(q=>q.chapter))].map(x=>[x,x])]);
     const num=pick([10,25,50,100].map(x=>[bn(x)+"টি প্রশ্ন",x]));
@@ -311,7 +414,7 @@ function run(list,exam,neg,secs){
   function record(k){
     const q=list[k],right=picked[k]===q.answer;
     if(picked[k]==null)return;
-    mark(q.id,right?2:1);
+    mark(q.id,right?2:1);answered(q.subject,[q.id]);
     const s=new Set(P.wrong),r=P.srs=P.srs||{};
     if(!right){s.add(q.id);r[q.id]={s:0,d:day(-1)}}
     else if(s.has(q.id)&&(!r[q.id]||r[q.id].d<=day())){
@@ -401,7 +504,7 @@ function account(){
   file.onchange=()=>{const f=file.files[0];if(!f)return;const img=new Image();img.onload=()=>{const c=el("canvas");c.width=c.height=128;const s=Math.min(img.width,img.height);c.getContext("2d").drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,128,128);pic=c.toDataURL("image/jpeg",.8);const p=el("img",null,"av big");p.src=pic;view.replaceChildren(p);URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f)};
   const save=btn("সেভ করুন",async()=>{
     if(!name.value.trim()||!confirm("সেভ করলে ৭ দিন আর বদলাতে পারবেন না। সেভ করবেন?"))return;
-    try{const ref=F.doc(db,"profiles",user.uid);await F.setDoc(ref,{name:name.value.trim(),pic,changed:F.serverTimestamp()});profile=(await F.getDoc(ref)).data();account()}
+    try{const ref=F.doc(db,"profiles",user.uid);await F.setDoc(ref,{name:name.value.trim(),pic,changed:F.serverTimestamp()});profile=(await F.getDoc(ref)).data();publishMe();account()}
     catch(e){alert("সেভ হয়নি: "+e.code)}
   },"main");
   file.disabled=name.disabled=save.disabled=!!remain();
@@ -421,7 +524,8 @@ onAuthStateChanged(auth,async u=>{
     try{const d=await F.getDoc(F.doc(db,"users",u.uid));if(d.exists())P=d.data();else await F.setDoc(F.doc(db,"users",u.uid),P);store()}catch(e){alert("অগ্রগতি আনা যায়নি: "+e.code)}
     try{profile=(await F.getDoc(F.doc(db,"profiles",u.uid))).data()||null}catch(e){console.warn(e)}
   }else if(was){P=blank();store()}
-  const f=stack[stack.length-1];if(f===home||f===account||f===wrong)paint();
+  startSocial();
+  const f=stack[stack.length-1];if(f===home||f===account||f===wrong||f===community||f===notifications)paint();
 });
 paint();
 </script>
