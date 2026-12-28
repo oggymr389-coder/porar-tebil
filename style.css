@@ -140,3 +140,13 @@ img.medalicon{filter:drop-shadow(0 6px 10px #0007)}
 .ask.show,.ask.show.locked{background:none;border:0;color:#fff}
 .ask.show .muted,.ask.show small{color:#d5d8f5}
 .ask.show::backdrop{background:#050716eb}
+/* পরা ব্যাজ */
+.medals{display:inline-flex;align-items:center;vertical-align:middle}.medals:empty{display:none}
+.medals .mm{position:relative;width:44px;height:44px;border-radius:50%;object-fit:cover;display:grid;place-items:center;font-size:30px}
+.medals .mm+.mm{margin-left:-22px}
+.medals.small{margin-left:8px}.medals.small .mm{width:26px;height:26px;font-size:18px}.medals.small .mm+.mm{margin-left:-13px}
+.medals.big .mm{width:80px;height:80px;font-size:56px}.medals.big .mm+.mm{margin-left:-40px}
+button.profilebox{display:flex;align-items:center;gap:12px;min-width:150px;justify-content:flex-end;margin:0}
+.who{display:flex;align-items:center}
+.equip{white-space:normal}.equip>b,.equip>.medals{display:flex;margin-bottom:8px}
+.equiprow{display:flex;align-items:center;gap:8px;margin-top:6px}.equiprow span{flex:1}

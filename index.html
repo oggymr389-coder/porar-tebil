@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.json?v=2">
 <link rel="icon" href="icon-192.png?v=2">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <header><h1><img class="nv" src="icon-192.png" alt="">পড়ার টেবিল</h1><nav><button id="t-home"><img class="nv" src="ic-home.png" alt="">হোম</button><button id="t-wrong"><img class="nv" src="ic-wrong.png" alt="">ভুল</button><button id="t-me"><img class="nv" src="ic-profile.png" alt="">প্রোফাইল</button></nav></header>
@@ -96,7 +96,7 @@ function stats(){
   h.replaceChildren(ring,t);
 }
 function home(){
-  const top=add(el("div",null,"top"),add(el("div"),el("div","স্বাগতম"),el("b",myName())),add(el("div",null,"actions"),btn("👥",()=>go(friendsPage),"mini bell friends"),btn("🔔",()=>go(notifications),"mini bell"),add(btn(null,()=>go(account),"back"),avatar())));
+  const top=add(el("div",null,"top"),add(el("div"),el("div","স্বাগতম"),el("b",myName())),add(el("div",null,"actions"),btn("👥",()=>go(friendsPage),"mini bell friends"),btn("🔔",()=>go(notifications),"mini bell"),add(btn(null,()=>go(account),"back profilebox"),medals(equipped().join(",")),avatar())));
   top.querySelector(".bell:not(.friends)").id="bell";top.querySelector(".friends").setAttribute("aria-label","ফ্রেন্ড");
   const hero=el("div",null,"hero");hero.id="hero";
   const grid=el("div",null,"grid");
@@ -138,7 +138,7 @@ const week=()=>day((new Date().getDay()+1)%7);
 const DIV={"ঢাকা":"ঢাকা গাজীপুর নারায়ণগঞ্জ নরসিংদী মানিকগঞ্জ মুন্সিগঞ্জ টাঙ্গাইল কিশোরগঞ্জ ফরিদপুর গোপালগঞ্জ মাদারীপুর রাজবাড়ী শরীয়তপুর","চট্টগ্রাম":"চট্টগ্রাম কক্সবাজার কুমিল্লা ব্রাহ্মণবাড়িয়া চাঁদপুর নোয়াখালী ফেনী লক্ষ্মীপুর রাঙামাটি খাগড়াছড়ি বান্দরবান","রাজশাহী":"রাজশাহী বগুড়া পাবনা সিরাজগঞ্জ নাটোর নওগাঁ চাঁপাইনবাবগঞ্জ জয়পুরহাট","খুলনা":"খুলনা যশোর সাতক্ষীরা বাগেরহাট কুষ্টিয়া চুয়াডাঙ্গা মেহেরপুর ঝিনাইদহ মাগুরা নড়াইল","বরিশাল":"বরিশাল ভোলা পটুয়াখালী পিরোজপুর বরগুনা ঝালকাঠি","সিলেট":"সিলেট মৌলভীবাজার হবিগঞ্জ সুনামগঞ্জ","রংপুর":"রংপুর দিনাজপুর গাইবান্ধা কুড়িগ্রাম লালমনিরহাট নীলফামারী পঞ্চগড় ঠাকুরগাঁও","ময়মনসিংহ":"ময়মনসিংহ জামালপুর নেত্রকোনা শেরপুর"};
 async function publish(){
   if(!user||!P.place)return;
-  await F.setDoc(F.doc(db,"board",user.uid),{name:myName().slice(0,30),pic:profile?.pic||user.photoURL||"",...P.place,all:P.correct||0,week:P.wk===week()?P.ws:0,wk:week()});
+  await F.setDoc(F.doc(db,"board",user.uid),{name:myName().slice(0,30),pic:profile?.pic||user.photoURL||"",...P.place,all:P.correct||0,week:P.wk===week()?P.ws:0,wk:week(),badges:equipped().join(",")});
 }
 const view={time:"week",scope:"all"};
 function board(){
@@ -161,7 +161,7 @@ function board(){
     view.time=time.value;view.scope=scope.value;if(!rows)return;
     const keys={area:["div","dist","area"],dist:["div","dist"],div:["div"],all:[]}[view.scope], score=r=>view.time==="all"?r.all:r.wk===week()?r.week:0;
     const top=rows.filter(r=>keys.every(k=>r[k]===P.place[k])&&score(r)>0).sort((a,b)=>score(b)-score(a));
-    const line=(r,i)=>{const img=el("img",null,"av");img.src=r.pic||"icon-192.png";img.alt="";return add(el("div",null,"card opt"),el("b",bn(i+1)),img,el("span",r.name+(r.id===user.uid?" (আপনি)":"")+": "+bn(score(r))+"টি সঠিক"))};
+    const line=(r,i)=>{const img=el("img",null,"av");img.src=r.pic||"icon-192.png";img.alt="";return add(el("div",null,"card opt"),el("b",bn(i+1)),img,el("span",r.name+(r.id===user.uid?" (আপনি)":"")+": "+bn(score(r))+"টি সঠিক"),medals(r.badges,"small"))};
     const me=top.findIndex(r=>r.id===user.uid);
     list.replaceChildren(...(top.length?top.slice(0,20).map(line):[el("p","এই বাছাইয়ে এখনো কেউ নেই।")]),...(me>=20?[line(top[me],me)]:[]));
   };
@@ -190,6 +190,7 @@ function chat(ref,head,canModerate){
     try{
       const img=f?await shrink(f):"";
       const data={uid:user.uid,name:myName().slice(0,60),pic:profile?.pic||user.photoURL||"",text:msg,img,at:F.serverTimestamp()};
+      if(equipped().length)data.badges=equipped().join(",");
       text.value="";text.style.height="";clear();
       await F.addDoc(ref,data);
     }catch(e){if(!text.value)text.value=msg;alert("পাঠানো যায়নি: "+(e.code||"ছবিটি পড়া যায়নি"))}
@@ -221,7 +222,7 @@ function chat(ref,head,canModerate){
         else row.append(el("span",null,"mpic"));
       }
       const bub=el("div",null,"bubble");
-      if(!mine&&first)bub.append(el("b",m.name));
+      if(!mine&&first)bub.append(add(el("div",null,"who"),el("b",m.name),medals(m.badges,"small")));
       if(m.img){const i=el("img",null,"photo");i.src=m.img;i.alt="পাঠানো ছবি";i.onclick=()=>zoom(m.img);i.onload=()=>{if(stick)bottom()};bub.append(i)}
       if(m.text)bub.append(el("div",m.text,"body"));
       const foot=el("div",m.at.toDate().toLocaleTimeString("bn-BD",{hour:"numeric",minute:"2-digit"}),"foot");
@@ -254,7 +255,7 @@ const pairId=(a,b)=>a<b?a+"_"+b:b+"_"+a;
 const other=l=>l.from===user.uid?{id:l.to,name:l.toName,pic:l.toPic}:{id:l.from,name:l.fromName,pic:l.fromPic};
 const friends=()=>links.filter(l=>l.status==="accepted").map(other);
 const fail=e=>alert("হয়নি: "+(e.code||e.message));
-const publishMe=()=>user&&F.setDoc(F.doc(db,"people",myCode()),{uid:user.uid,name:myName().slice(0,30),pic:myPic()}).catch(e=>console.warn(e));
+const publishMe=()=>user&&F.setDoc(F.doc(db,"people",myCode()),{uid:user.uid,name:myName().slice(0,30),pic:myPic(),badges:equipped().join(",")}).catch(e=>console.warn(e));
 const seenKey=()=>"seen-notes-"+user.uid;
 const seenNotes=()=>{try{return JSON.parse(localStorage.getItem(seenKey()))||[]}catch(e){return[]}};
 function notes(){
@@ -272,7 +273,9 @@ function startSocial(){
   const watch=(name,field,set)=>unsubs.push(F.onSnapshot(F.query(F.collection(db,name),F.where(field,"array-contains",user.uid)),s=>{set(s.docs.map(d=>({id:d.id,...d.data()})));updateBell();redraw()},e=>console.warn(name,e.code)));
   watch("links","users",x=>links=x);watch("groups","members",x=>groups=x);
 }
-const person=(p,...actions)=>{const i=el("img",null,"av");i.src=p.pic||"icon-192.png";i.alt="";return add(el("div",null,"card person"),i,el("span",p.name),...actions)};
+const person=(p,...actions)=>{const i=el("img",null,"av");i.src=p.pic||"icon-192.png";i.alt="";const tag=el("span",p.name),uid=p.id||p.uid;
+  if(uid)F.getDoc(F.doc(db,"people",uid.slice(0,8))).then(d=>{if(d.exists())tag.append(medals(d.data().badges,"small"))}).catch(()=>{});
+  return add(el("div",null,"card person"),i,tag,...actions)};
 const requestButtons=l=>[btn("গ্রহণ",()=>F.updateDoc(F.doc(db,"links",l.id),{status:"accepted"}).catch(fail),"mini"),btn("বাতিল",()=>F.deleteDoc(F.doc(db,"links",l.id)).catch(fail),"mini")];
 function notifications(){
   const box=el("div");
@@ -412,12 +415,36 @@ function showBadge(id,icon,name,rule,note,got){
   const spin=()=>{coin.classList.remove("spin");void coin.offsetWidth;coin.classList.add("spin");got?play(523,659,784,1047):play(220)};
   coin.onclick=spin;
   add(d,stage,el("p",name),el("small",rule),el("div",note,"muted"),btn("বন্ধ করুন",()=>d.close(),"main"));
+  if(got){
+    const on=equipped().includes(id);
+    d.append(btn(on?"খুলে ফেলুন":"প্রোফাইলে পরুন",()=>{
+      const now=equipped();
+      if(!on&&now.length>=3)return alert("সর্বোচ্চ ৩টি ব্যাজ পরা যায়। আগে একটি খুলুন।");
+      setEquip(on?now.filter(x=>x!==id):[...now,id]);d.close();badgePage();
+    }));
+  }
   d.onclose=()=>d.remove();document.body.append(d);d.showModal();spin();
+}
+/* পরা ব্যাজ: সর্বোচ্চ ৩টি, প্রথমটি সবার সামনে */
+const badgeIds=x=>String(x||"").split(",").filter(id=>BADGES.some(b=>b[0]===id)).slice(0,3);
+const equipped=()=>badgeIds((P.equip||[]).join(","));
+function medals(value,cls){
+  const ids=badgeIds(value),box=el("span",null,"medals"+(cls?" "+cls:""));
+  ids.forEach((id,k)=>{const b=BADGES.find(x=>x[0]===id),i=badgeArt(id,b[1],"mm");i.style.zIndex=3-k;i.title=b[2];box.append(i)});
+  return box;
+}
+function setEquip(ids){
+  P.equip=ids;store();
+  if(user){F.setDoc(F.doc(db,"users",user.uid),P).catch(e=>console.warn(e));publishMe();publish().catch(e=>console.warn(e))}
 }
 function badgePage(){
   if(award())sync();
   const have=P.badges||{};
   v.replaceChildren(el("h2","আমার ব্যাজ"),el("p",bn(BADGES.filter(b=>have[b[0]]).length)+" / "+bn(BADGES.length)+"টি অর্জিত","muted"),
+    add(el("div",null,"card equip"),el("b","পরা ব্যাজ ("+bn(equipped().length)+"/৩)"),
+      ...(equipped().length?[medals(equipped().join(","),"big"),...equipped().map((id,k)=>add(el("div",null,"equiprow"),el("span",BADGES.find(x=>x[0]===id)[2]),
+        k?btn("সামনে আনুন",()=>{setEquip([id,...equipped().filter(x=>x!==id)]);badgePage()},"mini"):el("small","সবার সামনে"),
+        btn("খুলুন",()=>{setEquip(equipped().filter(x=>x!==id));badgePage()},"mini")))]:[el("small","অর্জিত ব্যাজে চেপে “প্রোফাইলে পরুন” দিন।")])),
     add(el("div",null,"badges"),...BADGES.map(([id,icon,name,rule,goal,now])=>{
       const n=have[id]?goal:Math.min(goal,now()||0),m=el("span",null,"meter"),u=el("u");u.style.width=n*100/goal+"%";m.append(u);
       const card=add(btn(null,()=>showBadge(id,icon,name,rule,have[id]?"অর্জিত: "+new Date(have[id]).toLocaleDateString("bn-BD"):"বাকি "+bn(goal-n)+"টি",!!have[id]),"card medal"+(have[id]?"":" locked")),badgeArt(id,icon,"medalicon"),el("b",name),el("small",rule),have[id]?el("small","✓ অর্জিত"):add(el("div"),m,el("small",bn(n)+" / "+bn(goal))));
@@ -590,7 +617,7 @@ function account(){
     catch(e){alert("সেভ হয়নি: "+e.code)}
   },"main");
   file.disabled=name.disabled=save.disabled=!!remain();
-  box.replaceChildren(view,el("div",user.email,"muted"),file,name,save,note);
+  box.replaceChildren(view,medals(equipped().join(",")),el("div",user.email,"muted"),file,name,save,note);
 }
 setInterval(()=>{const w=$("wait");if(w&&remain())w.textContent=waitText()},30000);
 $("sound").value=mute;
