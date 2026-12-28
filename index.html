@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.json?v=2">
 <link rel="icon" href="icon-192.png?v=2">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <header><h1><img class="nv" src="icon-192.png" alt="">পড়ার টেবিল</h1><nav><button id="t-home"><img class="nv" src="ic-home.png" alt="">হোম</button><button id="t-wrong"><img class="nv" src="ic-wrong.png" alt="">ভুল</button><button id="t-me"><img class="nv" src="ic-profile.png" alt="">প্রোফাইল</button></nav></header>
@@ -177,7 +177,84 @@ function board(){
 /* কমিউনিটি: বার্তা ও ছবি এত ঘণ্টা পর মুছে যায় (Rules-এও একই সংখ্যা রাখুন) */
 const HOURS=24;
 let stopChat=()=>{};
+/* বার্তার মেনু: চেপে ধরা, রাইট ক্লিক বা কিবোর্ড */
+function onHold(node,open){
+  let t,done=false,x=0,y=0;const stop=()=>clearTimeout(t);
+  node.addEventListener("pointerdown",e=>{done=false;x=e.clientX;y=e.clientY;stop();if(!e.button)t=setTimeout(()=>{done=true;open()},500)});
+  node.addEventListener("pointermove",e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)stop()});
+  ["pointerup","pointercancel","pointerleave"].forEach(n=>node.addEventListener(n,stop));
+  node.addEventListener("contextmenu",e=>{e.preventDefault();stop();if(!done){done=e.button!==2;open()}});
+  node.addEventListener("click",e=>{if(done){e.preventDefault();e.stopPropagation();done=false}},true);
+  node.tabIndex=0;node.addEventListener("keydown",e=>{if(e.target===node&&e.key==="Enter")open()});
+}
+function sheet(title,items){
+  const d=el("dialog",null,"ask menu");
+  add(d,el("p",title),...items.map(([t,f])=>btn(t,()=>{d.close();f()})),btn("বন্ধ করুন",()=>d.close(),"main"));
+  d.onclose=()=>d.remove();document.body.append(d);d.showModal();
+}
+const parse=t=>{try{return JSON.parse(t)}catch(e){return null}};
+/* "আমার জন্য মুছুন": শুধু নিজের কাছে লুকানো */
+const hiddenMsgs=()=>new Set(parse(P.hid)||[]);
+function hideMsg(id){const s=hiddenMsgs().add(id);P.hid=JSON.stringify([...s].slice(-500));store();sync()}
+/* গ্লোবালের নিয়ম ও আটকানো */
+let gcfg={},myBan=0;
+const globalRights=()=>{const a=isAdminUser(),ok=a||myBan<Date.now();return{text:ok&&(a||gcfg.textBy!=="admin"),img:ok&&(a||gcfg.imgBy!=="admin")}};
+function reportMsg(id,m,gid){
+  const send=async why=>{
+    try{
+      await F.setDoc(F.doc(db,"chatReports",id+"_"+user.uid),{gid:gid||"",msgId:id,uid:m.uid,name:m.name,text:m.text||"",img:m.img||"",why,by:user.uid,at:F.serverTimestamp()});
+      toast("রিপোর্ট অ্যাডমিনের কাছে গেছে");
+    }catch(e){alert(e.code==="permission-denied"?"এই বার্তা আগেই রিপোর্ট করেছেন, অথবা অনুমতি নেই।":"পাঠানো যায়নি: "+e.code)}
+  };
+  sheet("কেন রিপোর্ট করছেন?",["অশ্লীল বা আপত্তিকর","গালি বা হয়রানি","স্প্যাম বা প্রতারণা","অন্য কিছু"].map(w=>[w,()=>send(w)]));
+}
+/* MCQ কমিউনিটিতে পাঠানো */
+function shareQuestion(q){
+  const quiz=JSON.stringify({q:q.q,o:q.options,a:q.answer,s:q.subject});
+  if(quiz.length>3000)return alert("প্রশ্নটি শেয়ার করার পক্ষে অনেক বড়।");
+  const to=(ref,name)=>[name,async()=>{
+    const data={uid:user.uid,name:myName().slice(0,60),pic:profile?.pic||user.photoURL||"",text:"এই প্রশ্নে সাহায্য চাই",img:"",quiz,at:F.serverTimestamp()};
+    if(equipped().length)data.badges=equipped().join(",");
+    try{await F.addDoc(ref,data);toast("পাঠানো হয়েছে")}catch(e){alert("পাঠানো যায়নি: "+e.code)}
+  }];
+  sheet("কোথায় পাঠাবেন?",[...(globalRights().text?[to(F.collection(db,"chat"),"🌐 গ্লোবাল")]:[]),...myGroups().filter(g=>rights(g,user.uid).text).map(g=>to(F.collection(db,"groups",g.id,"chat"),"👥 "+g.name))]);
+}
+/* গ্লোবাল অ্যাডমিন প্যানেল */
+function modPage(){
+  if(!isAdminUser())return v.replaceChildren(el("p","শুধু অ্যাডমিন।"));
+  const settings=el("div"),reports=el("div"),bans=el("div");
+  v.replaceChildren(el("h2","গ্লোবাল নিয়ন্ত্রণ"),settings,el("h3","রিপোর্ট"),reports,el("h3","আটকানো ব্যবহারকারী"),bans);
+  const who=(label,key)=>{
+    const sel=el("select");sel.add(new Option("সবাই","all"));sel.add(new Option("শুধু অ্যাডমিন","admin"));sel.value=gcfg[key]||"all";
+    sel.onchange=()=>F.setDoc(F.doc(db,"config","global"),{textBy:gcfg.textBy||"all",imgBy:gcfg.imgBy||"all",[key]:sel.value}).catch(fail);
+    return add(el("label",label,"card"),sel);
+  };
+  redraw=()=>settings.replaceChildren(who("কে লিখতে পারবে","textBy"),who("কে ছবি পাঠাতে পারবে","imgBy"));
+  redraw();
+  const loadBans=()=>F.getDocs(F.collection(db,"globalBans")).then(s=>{
+    const list=s.docs.filter(d=>d.data().until?.toMillis()>Date.now());
+    bans.replaceChildren(...(list.length?list.map(d=>add(el("div",null,"card"),el("div",d.data().name),btn("তুলে নিন",()=>F.deleteDoc(d.ref).then(loadBans).catch(fail),"mini"))):[el("p","কেউ নেই।","muted")]));
+  }).catch(e=>bans.textContent="আনা যায়নি: "+e.code);
+  const ban=async(r,until)=>{
+    try{await F.setDoc(F.doc(db,"globalBans",r.uid),{name:r.name,until});toast(r.name+"-কে আটকানো হয়েছে");loadBans()}catch(e){fail(e)}
+  };
+  loadBans();
+  stopChat=F.onSnapshot(F.query(F.collection(db,"chatReports"),F.orderBy("at","desc"),F.limit(30)),s=>{
+    reports.replaceChildren(...(s.docs.length?s.docs.map(d=>{
+      const r=d.data(),card=el("div",null,"card");
+      add(card,el("b",r.name+(r.gid?" (গ্রুপ)":" (গ্লোবাল)")),el("div","কারণ: "+r.why,"muted"),el("div",r.text));
+      if(r.img){const i=el("img",null,"photo");i.src=r.img;i.alt="রিপোর্ট করা ছবি";card.append(i)}
+      const msg=r.gid?F.doc(db,"groups",r.gid,"chat",r.msgId):F.doc(db,"chat",r.msgId);
+      return add(card,add(el("div",null,"filters"),
+        btn("বার্তা মুছুন",()=>F.deleteDoc(msg).then(()=>F.deleteDoc(d.ref)).catch(fail),"mini"),
+        btn("১ দিন আটকান",()=>ban(r,new Date(Date.now()+864e5)),"mini"),
+        btn("স্থায়ী",async()=>{if(await ask(r.name+"-কে স্থায়ীভাবে আটকাবেন?","আটকান"))ban(r,new Date("2100-01-01"))},"mini"),
+        btn("উপেক্ষা",()=>F.deleteDoc(d.ref).catch(fail),"mini")));
+    }):[el("p","কোনো রিপোর্ট নেই।","muted")]));
+  },e=>reports.textContent="আনা যায়নি: "+e.code);
+}
 function chat(ref,head,canModerate,gid){
+  let replyTo=null;const tried={};
   let reads={},myRead=0,unreads=()=>{},perm={text:true,img:true};
   const list=el("div","লোড হচ্ছে…","chat"),text=el("textarea"),file=el("input");
   text.rows=1;text.maxLength=1000;text.placeholder="বার্তা লিখুন";text.setAttribute("aria-label","বার্তা");
@@ -197,7 +274,8 @@ function chat(ref,head,canModerate,gid){
       const img=f?await shrink(f):"";
       const data={uid:user.uid,name:myName().slice(0,60),pic:profile?.pic||user.photoURL||"",text:msg,img,at:F.serverTimestamp()};
       if(equipped().length)data.badges=equipped().join(",");
-      text.value="";text.style.height="";clear();
+      if(replyTo)data.reply=JSON.stringify(replyTo);
+      text.value="";text.style.height="";clear();setReply(null);
       await F.addDoc(ref,data);
     }catch(e){if(!text.value)text.value=msg;alert("পাঠানো যায়নি: "+(e.code||"ছবিটি পড়া যায়নি"))}
     send.disabled=false},"main send");
@@ -205,7 +283,9 @@ function chat(ref,head,canModerate,gid){
   const attach=btn("📷",()=>file.click(),"mini");attach.setAttribute("aria-label","ছবি যোগ করুন");
   text.oninput=()=>{text.style.height="";text.style.height=Math.min(120,text.scrollHeight+2)+"px"};
   text.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&matchMedia("(pointer:fine)").matches){e.preventDefault();send.click()}};
-  const bar=add(el("div",null,"composer"),chosen,add(el("div",null,"row"),attach,file,text,send));
+  const quote=el("div",null,"chosen");quote.hidden=true;
+  const setReply=r=>{replyTo=r;quote.hidden=!r;quote.replaceChildren(...(r?[el("span","↩ "+r.name+": "+r.text),btn("✕",()=>setReply(null),"mini")]:[]));if(r)text.focus()};
+  const bar=add(el("div",null,"composer"),quote,chosen,add(el("div",null,"row"),attach,file,text,send));
   v.replaceChildren(...head,el("p","বার্তা ও ছবি "+bn(HOURS)+" ঘণ্টা পর মুছে যায়।","muted"),list,bar);
 
   const cutoff=()=>new Date(Date.now()-HOURS*36e5);
@@ -218,23 +298,35 @@ function chat(ref,head,canModerate,gid){
   const zoom=src=>{const d=el("dialog",null,"zoom"),i=el("img");i.src=src;i.alt="পাঠানো ছবি";d.append(i);d.onclick=()=>d.close();d.onclose=()=>d.remove();list.append(d);d.showModal()};
   function render(){
     if(list.querySelector("dialog"))return;
-    const live=items.filter(x=>x.m.at&&x.m.at.toDate()>cutoff());
+    const gone=hiddenMsgs(),live=items.filter(x=>x.m.at&&x.m.at.toDate()>cutoff()&&!gone.has(x.d.id));
     let prev="";
     const lastMine=[...live].reverse().find(x=>x.m.uid===user.uid)?.d;
     const rows=live.map(({d,m})=>{
       const mine=m.uid===user.uid,first=prev!==m.uid;prev=m.uid;
-      const row=el("div",null,"msg"+(mine?" mine":"")+(first?" first":""));
+      const row=el("div",null,"msg"+(mine?" mine":"")+(first?" first":""));row.dataset.id=d.id;
       if(!mine){
         if(first){const p=el("img",null,"mpic");p.src=m.pic||"icon-192.png";p.alt=m.name+" এর প্রোফাইল";p.tabIndex=0;p.onclick=()=>go(profilePage({uid:m.uid,name:m.name,pic:m.pic,badges:m.badges}));row.append(p)}
         else row.append(el("span",null,"mpic"));
       }
       const bub=el("div",null,"bubble");
       if(!mine&&first)bub.append(add(el("div",null,"who"),el("b",m.name),medals(m.badges,"small")));
+      const r=m.reply&&parse(m.reply);
+      if(r)bub.append(btn(r.name+": "+r.text,()=>{const o=[...list.children].find(c=>c.dataset.id===r.id);if(!o)return toast("মূল বার্তাটি আর নেই");o.scrollIntoView({block:"center"});o.classList.add("flash");setTimeout(()=>o.classList.remove("flash"),1500)},"quote"));
       if(m.img){const i=el("img",null,"photo");i.src=m.img;i.alt="পাঠানো ছবি";i.onclick=()=>zoom(m.img);i.onload=()=>{if(stick)bottom()};bub.append(i)}
       const receipt=gid&&mine&&d===lastMine?seenMark(m):null;
       if(m.text)bub.append(el("div",m.text,"body"));
+      const z=m.quiz&&parse(m.quiz);
+      if(z?.o){
+        const pick=tried[d.id];
+        bub.append(add(el("div",null,"quiz"),el("small",z.s),el("b",z.q),...z.o.map((o,j)=>btn(K[j]+") "+o+(pick!=null&&j===z.a?" ✓":pick===j?" ✗":""),()=>{if(pick==null){tried[d.id]=j;stick=false;render()}},pick==null?"":j===z.a?"ok":pick===j?"no":""))));
+      }
       const foot=el("div",m.at.toDate().toLocaleTimeString("bn-BD",{hour:"numeric",minute:"2-digit"}),"foot");
-      if(mine||admin)foot.append(btn("মুছুন",()=>{if(confirm("মুছবেন?"))F.deleteDoc(d.ref).catch(e=>alert(e.code))},"del"));
+      onHold(bub,()=>sheet("বার্তা",[
+        ["↩ উত্তর দিন",()=>setReply({id:d.id,name:String(m.name).slice(0,30),text:(m.text||"ছবি").slice(0,80)})],
+        ...(m.text?[["কপি করুন",()=>navigator.clipboard.writeText(m.text).catch(()=>{})]]:[]),
+        ["আমার জন্য মুছুন",()=>{hideMsg(d.id);render()}],
+        ...(mine||admin?[["সবার জন্য মুছুন",async()=>{if(await ask("সবার জন্য মুছবেন?","মুছুন"))F.deleteDoc(d.ref).catch(fail)}]]:[]),
+        ...(mine?[]:[["⚠️ রিপোর্ট করুন",()=>reportMsg(d.id,m,gid)]])]));
       bub.append(foot);if(receipt)bub.append(receipt);row.append(bub);return row});
     const older=full&&live.length===items.length?[btn("আগের বার্তা দেখুন",()=>{count+=30;stick=false;listen()},"mini older")]:[];
     const y=scrollY;
@@ -255,12 +347,13 @@ function chat(ref,head,canModerate,gid){
     F.setDoc(F.doc(db,"groups",gid,"reads",user.uid),{at:F.serverTimestamp()}).catch(e=>console.warn(e.code));
   }
   const apply=()=>{
-    const g=groupNow();if(!g)return;
-    perm=rights(g,user.uid);
+    const g=gid&&groupNow();if(gid&&!g)return;
+    perm=gid?rights(g,user.uid):globalRights();
     text.disabled=!perm.text;text.placeholder=perm.text?"বার্তা লিখুন":"লেখার অনুমতি নেই";if(!perm.text)text.value="";
     attach.hidden=!perm.img;if(!perm.img)clear();send.hidden=!perm.text&&!perm.img;
   };
-  if(gid){apply();unreads=F.onSnapshot(F.collection(db,"groups",gid,"reads"),s=>{reads=Object.fromEntries(s.docs.map(d=>[d.id,d.data({serverTimestamps:"estimate"}).at?.toMillis()||0]));myRead=Math.max(myRead,reads[user.uid]||0);render()},e=>console.warn(e.code))}
+  apply();
+  if(gid){unreads=F.onSnapshot(F.collection(db,"groups",gid,"reads"),s=>{reads=Object.fromEntries(s.docs.map(d=>[d.id,d.data({serverTimestamps:"estimate"}).at?.toMillis()||0]));myRead=Math.max(myRead,reads[user.uid]||0);render()},e=>console.warn(e.code))}
   function listen(){
     unsub();
     unsub=F.onSnapshot(F.query(ref,F.orderBy("at","desc"),F.limit(count)),s=>{
@@ -311,6 +404,9 @@ function startSocial(){
   listen(F.query(col2("groups"),F.limit(60)),x=>{recent=x;merge()});
   listen(F.query(col2("joins"),F.where("owner","==",user.uid)),x=>joinsIn=x);
   listen(F.query(col2("joins"),F.where("uid","==",user.uid)),x=>joinsOut=x);
+  gcfg={};myBan=0;
+  unsubs.push(F.onSnapshot(F.doc(db,"config","global"),s=>{gcfg=s.data?.()||{};redraw()},e=>console.warn(e.code)));
+  unsubs.push(F.onSnapshot(F.doc(db,"globalBans",user.uid),s=>{myBan=s.data?.()?.until?.toMillis()||0;redraw()},e=>console.warn(e.code)));
 }
 /* গ্রুপে যোগ: রিকোয়েস্ট, অনুমোদন */
 const groupRef=id=>F.doc(db,"groups",id);
@@ -410,7 +506,8 @@ function newGroup(){
 const chatHead=(title,...more)=>[add(el("div",null,"chathead"),el("b",title),...more)];
 function globalChat(){
   if(!user)return v.replaceChildren(el("p","প্রোফাইল থেকে লগইন করুন।"));
-  chat(F.collection(db,"chat"),chatHead("🌐 গ্লোবাল"),isAdminUser());
+  const c=chat(F.collection(db,"chat"),chatHead("🌐 গ্লোবাল",...(isAdminUser()?[btn("⚙️ নিয়ন্ত্রণ",()=>go(modPage),"mini")]:[])),isAdminUser());
+  redraw=c.apply;
 }
 function community(){
   if(!user)return v.replaceChildren(el("h2","কমিউনিটি"),el("p","কথা বলতে প্রোফাইল থেকে লগইন করুন।"));
@@ -778,6 +875,7 @@ function run(list,exam,neg,secs){
       const why=prompt("কী ভুল আছে?");if(!why?.trim())return;
       try{await F.addDoc(F.collection(db,"reports"),{qid:q.id,q:q.q,why:why.trim().slice(0,500),by:user.email,at:F.serverTimestamp()});alert("জানানো হয়েছে, ধন্যবাদ।")}catch(e){alert("পাঠানো যায়নি: "+e.code)}
     }));
+    if(user&&(over||!exam))extra.push(btn("📤 কমিউনিটিতে সাহায্য চান",()=>shareQuestion(q)));
     const opts=q.options.map((o,j)=>{
       const cls=shown()?(j===q.answer?" ok":j===picked[i]?" no":""):(j===picked[i]?" sel":"");
       const anim=fx&&(j===picked[i]?(shown()&&j!==q.answer?" shake":" pop"):"");
@@ -836,7 +934,7 @@ onAuthStateChanged(auth,async u=>{
     try{profile=(await F.getDoc(F.doc(db,"profiles",u.uid))).data()||null}catch(e){console.warn(e)}
   }else if(was){P=blank();store()}
   startSocial();startPresence();
-  const f=stack[stack.length-1];if(f===home||f===account||f===wrong||f===community||f===notifications||f===friendsPage||f===globalChat||f===badgePage)paint();
+  const f=stack[stack.length-1];if(f===home||f===account||f===wrong||f===community||f===notifications||f===friendsPage||f===globalChat||f===badgePage||f===modPage)paint();
 });
 paint();
 </script>

@@ -164,3 +164,10 @@ button.chattitle{flex:1;min-width:0;margin:0;padding:0 6px;border:0;background:n
 button.seen{display:block;margin:0 0 0 auto;font-size:12px}
 .seenrow{display:flex;align-items:center;gap:10px;padding:5px 0}
 textarea:disabled{opacity:.6;cursor:default}
+/* বার্তার মেনু, রিপ্লাই, শেয়ার করা প্রশ্ন */
+.bubble{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.menu button{margin:4px 0;text-align:center}
+button.quote{margin:2px 0 4px;padding:4px 8px;font-size:14px;border:0;border-left:4px solid var(--ring);background:var(--bg);color:var(--text)}
+.quiz{margin-top:6px;background:var(--card);color:var(--text);border-radius:12px;padding:10px}
+.quiz small,.quiz b{display:block}.quiz button{margin:6px 0 0;padding:6px 10px}
+.flash .bubble{outline:3px solid var(--ring)}
