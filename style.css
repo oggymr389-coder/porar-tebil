@@ -150,3 +150,6 @@ button.profilebox{display:flex;align-items:center;gap:12px;min-width:150px;justi
 .who{display:flex;align-items:center}
 .equip{white-space:normal}.equip>b,.equip>.medals{display:flex;margin-bottom:8px}
 .equiprow{display:flex;align-items:center;gap:8px;margin-top:6px}.equiprow span{flex:1}
+/* অন্যের প্রোফাইল */
+.userpage{text-align:center;white-space:normal}.userpage .medals{justify-content:center}
+img.mpic{cursor:pointer}

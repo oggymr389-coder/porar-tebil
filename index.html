@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.json?v=2">
 <link rel="icon" href="icon-192.png?v=2">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <header><h1><img class="nv" src="icon-192.png" alt="">পড়ার টেবিল</h1><nav><button id="t-home"><img class="nv" src="ic-home.png" alt="">হোম</button><button id="t-wrong"><img class="nv" src="ic-wrong.png" alt="">ভুল</button><button id="t-me"><img class="nv" src="ic-profile.png" alt="">প্রোফাইল</button></nav></header>
@@ -161,7 +161,8 @@ function board(){
     view.time=time.value;view.scope=scope.value;if(!rows)return;
     const keys={area:["div","dist","area"],dist:["div","dist"],div:["div"],all:[]}[view.scope], score=r=>view.time==="all"?r.all:r.wk===week()?r.week:0;
     const top=rows.filter(r=>keys.every(k=>r[k]===P.place[k])&&score(r)>0).sort((a,b)=>score(b)-score(a));
-    const line=(r,i)=>{const img=el("img",null,"av");img.src=r.pic||"icon-192.png";img.alt="";return add(el("div",null,"card opt"),el("b",bn(i+1)),img,el("span",r.name+(r.id===user.uid?" (আপনি)":"")+": "+bn(score(r))+"টি সঠিক"),medals(r.badges,"small"))};
+    const line=(r,i)=>{const img=el("img",null,"av");img.src=r.pic||"icon-192.png";img.alt="";const open=()=>go(profilePage({uid:r.id,name:r.name,pic:r.pic,badges:r.badges,info:r.dist+" · "+bn(score(r))+"টি সঠিক"}));
+      return add(btn(null,open,"card opt"),el("b",bn(i+1)),img,el("span",r.name+(r.id===user.uid?" (আপনি)":"")+": "+bn(score(r))+"টি সঠিক"),medals(r.badges,"small"))};
     const me=top.findIndex(r=>r.id===user.uid);
     list.replaceChildren(...(top.length?top.slice(0,20).map(line):[el("p","এই বাছাইয়ে এখনো কেউ নেই।")]),...(me>=20?[line(top[me],me)]:[]));
   };
@@ -218,7 +219,7 @@ function chat(ref,head,canModerate){
       const mine=m.uid===user.uid,first=prev!==m.uid;prev=m.uid;
       const row=el("div",null,"msg"+(mine?" mine":"")+(first?" first":""));
       if(!mine){
-        if(first){const p=el("img",null,"mpic");p.src=m.pic||"icon-192.png";p.alt="";row.append(p)}
+        if(first){const p=el("img",null,"mpic");p.src=m.pic||"icon-192.png";p.alt=m.name+" এর প্রোফাইল";p.tabIndex=0;p.onclick=()=>go(profilePage({uid:m.uid,name:m.name,pic:m.pic,badges:m.badges}));row.append(p)}
         else row.append(el("span",null,"mpic"));
       }
       const bub=el("div",null,"bubble");
@@ -247,7 +248,9 @@ function chat(ref,head,canModerate){
   stopChat=()=>{unsub();clearInterval(every)};
 }
 /* ফ্রেন্ড, গ্রুপ, নোটিফিকেশন */
-let links=[],groups=[],unsubs=[],redraw=()=>{};
+let links=[],groups=[],joinsIn=[],joinsOut=[],unsubs=[],redraw=()=>{};
+const isMember=g=>g.members.includes(user.uid);
+const myGroups=()=>groups.filter(isMember);
 const isAdminUser=()=>user?.email?.toLowerCase()===ADMIN_EMAIL.toLowerCase();
 const myCode=()=>user.uid.slice(0,8);
 const myPic=()=>profile?.pic||user.photoURL||"";
@@ -263,16 +266,57 @@ function notes(){
   return[
     ...links.filter(l=>l.status==="pending"&&l.to===user.uid).map(l=>({id:"r"+l.id,link:l,text:l.fromName+" ফ্রেন্ড রিকোয়েস্ট পাঠিয়েছে"})),
     ...links.filter(l=>l.status==="accepted"&&l.from===user.uid).map(l=>({id:"a"+l.id,text:l.toName+" আপনার রিকোয়েস্ট গ্রহণ করেছে"})),
-    ...groups.filter(g=>g.owner!==user.uid).map(g=>({id:"g"+g.id,group:g,text:"আপনাকে “"+g.name+"” গ্রুপে যোগ করা হয়েছে"}))];
+    ...joinsIn.map(j=>({id:"j"+j.id,join:j,text:j.name+" “"+(groups.find(g=>g.id===j.gid)?.name||"গ্রুপ")+"” গ্রুপে ঢুকতে চায়"})),
+    ...myGroups().filter(g=>g.owner!==user.uid).map(g=>({id:"g"+g.id,group:g,text:"আপনাকে “"+g.name+"” গ্রুপে যোগ করা হয়েছে"}))];
 }
-const unread=()=>{const s=seenNotes();return notes().filter(n=>n.link||!s.includes(n.id)).length};
+const unread=()=>{const s=seenNotes();return notes().filter(n=>n.link||n.join||!s.includes(n.id)).length};
 function updateBell(){const b=$("bell");if(!b)return;const n=unread();b.replaceChildren("🔔",...(n?[el("span",bn(n),"badge")]:[]));b.setAttribute("aria-label","নোটিফিকেশন "+bn(n)+"টি")}
-function stopSocial(){unsubs.forEach(f=>f());unsubs=[];links=[];groups=[]}
+function stopSocial(){unsubs.forEach(f=>f());unsubs=[];links=[];groups=[];joinsIn=[];joinsOut=[]}
 function startSocial(){
   stopSocial();if(!user)return;publishMe();
-  const watch=(name,field,set)=>unsubs.push(F.onSnapshot(F.query(F.collection(db,name),F.where(field,"array-contains",user.uid)),s=>{set(s.docs.map(d=>({id:d.id,...d.data()})));updateBell();redraw()},e=>console.warn(name,e.code)));
-  watch("links","users",x=>links=x);watch("groups","members",x=>groups=x);
+  const listen=(q,set)=>unsubs.push(F.onSnapshot(q,s=>{set(s.docs.map(d=>({id:d.id,...d.data()})));updateBell();redraw()},e=>console.warn(e.code)));
+  const col2=n=>F.collection(db,n);
+  let mine=[],recent=[];
+  const merge=()=>groups=[...new Map([...recent,...mine].map(g=>[g.id,g])).values()];
+  listen(F.query(col2("links"),F.where("users","array-contains",user.uid)),x=>links=x);
+  listen(F.query(col2("groups"),F.where("members","array-contains",user.uid)),x=>{mine=x;merge()});
+  listen(F.query(col2("groups"),F.limit(60)),x=>{recent=x;merge()});
+  listen(F.query(col2("joins"),F.where("owner","==",user.uid)),x=>joinsIn=x);
+  listen(F.query(col2("joins"),F.where("uid","==",user.uid)),x=>joinsOut=x);
 }
+/* গ্রুপে যোগ: রিকোয়েস্ট, অনুমোদন */
+const groupRef=id=>F.doc(db,"groups",id);
+async function approve(j){
+  const g=groups.find(x=>x.id===j.gid);
+  try{
+    if(g&&!g.members.includes(j.uid))await F.updateDoc(groupRef(j.gid),{members:[...g.members,j.uid]});
+    await F.deleteDoc(F.doc(db,"joins",j.id));
+  }catch(e){fail(e)}
+}
+const joinButtons=j=>[btn("অনুমোদন",()=>approve(j),"mini"),btn("বাতিল",()=>F.deleteDoc(F.doc(db,"joins",j.id)).catch(fail),"mini")];
+/* ফ্রেন্ড রিকোয়েস্ট ও অন্যের প্রোফাইল */
+async function addFriend(p){
+  if(p.uid===user.uid)throw new Error("এটি আপনার নিজের প্রোফাইল।");
+  const id=pairId(user.uid,p.uid);
+  if(links.some(l=>l.id===id))throw new Error("আগে থেকেই ফ্রেন্ড বা রিকোয়েস্ট আছে।");
+  await F.setDoc(F.doc(db,"links",id),{users:id.split("_"),from:user.uid,to:p.uid,fromName:myName().slice(0,30),fromPic:myPic(),toName:String(p.name).slice(0,30),toPic:p.pic||"",status:"pending",at:F.serverTimestamp()});
+}
+const profilePage=p=>function page(){
+  if(!user)return v.replaceChildren(el("p","প্রোফাইল থেকে লগইন করুন।"));
+  const img=el("img",null,"av big");img.src=p.pic||"icon-192.png";img.alt="";
+  const badges=el("div"),action=el("div");badges.append(medals(p.badges,"big"));
+  v.replaceChildren(add(el("div",null,"card userpage"),img,el("h2",p.name),badges,...(p.info?[el("p",p.info,"muted")]:[]),action));
+  F.getDoc(F.doc(db,"people",p.uid.slice(0,8))).then(d=>{if(d.exists())badges.replaceChildren(medals(d.data().badges,"big"))}).catch(()=>{});
+  redraw=()=>{
+    if(p.uid===user.uid)return action.replaceChildren(el("small","এটি আপনার প্রোফাইল।"));
+    const l=links.find(x=>x.id===pairId(user.uid,p.uid));
+    if(l?.status==="accepted")return action.replaceChildren(el("b","✓ আপনার ফ্রেন্ড"));
+    if(l)return action.replaceChildren(...(l.to===user.uid?[el("p","আপনাকে রিকোয়েস্ট পাঠিয়েছে"),...requestButtons(l)]:[el("b","রিকোয়েস্ট পাঠানো হয়েছে")]));
+    const b=btn("➕ অ্যাড ফ্রেন্ড",async()=>{b.disabled=true;try{await addFriend(p)}catch(e){b.disabled=false;fail(e)}},"main");
+    action.replaceChildren(b);
+  };
+  redraw();
+};
 const person=(p,...actions)=>{const i=el("img",null,"av");i.src=p.pic||"icon-192.png";i.alt="";const tag=el("span",p.name),uid=p.id||p.uid;
   if(uid)F.getDoc(F.doc(db,"people",uid.slice(0,8))).then(d=>{if(d.exists())tag.append(medals(d.data().badges,"small"))}).catch(()=>{});
   return add(el("div",null,"card person"),i,tag,...actions)};
@@ -282,8 +326,8 @@ function notifications(){
   v.replaceChildren(el("h2","নোটিফিকেশন"),box);
   redraw=()=>{
     const list=notes();
-    box.replaceChildren(...(list.length?list.map(n=>add(el("div",null,"card"),el("div",n.text),...(n.link?requestButtons(n.link):n.group?[btn("গ্রুপ খুলুন",()=>go(groupPage(n.group.id)),"mini")]:[]))):[el("p","নতুন কিছু নেই।","muted")]));
-    try{localStorage.setItem(seenKey(),JSON.stringify(list.filter(n=>!n.link).map(n=>n.id)))}catch(e){}
+    box.replaceChildren(...(list.length?list.map(n=>add(el("div",null,"card"),el("div",n.text),...(n.join?joinButtons(n.join):n.link?requestButtons(n.link):n.group?[btn("গ্রুপ খুলুন",()=>go(groupPage(n.group.id)),"mini")]:[]))):[el("p","নতুন কিছু নেই।","muted")]));
+    try{localStorage.setItem(seenKey(),JSON.stringify(list.filter(n=>!n.link&&!n.join).map(n=>n.id)))}catch(e){}
   };
   redraw();
 }
@@ -296,11 +340,7 @@ function friendsPage(){
     try{
       const d=await F.getDoc(F.doc(db,"people",val));
       if(!d.exists())throw new Error("এই কোডে কেউ নেই।");
-      const p=d.data();
-      if(p.uid===user.uid)throw new Error("এটি আপনার নিজের কোড।");
-      const id=pairId(user.uid,p.uid);
-      if(links.some(l=>l.id===id))throw new Error("আগে থেকেই ফ্রেন্ড বা রিকোয়েস্ট আছে।");
-      await F.setDoc(F.doc(db,"links",id),{users:id.split("_"),from:user.uid,to:p.uid,fromName:myName().slice(0,30),fromPic:myPic(),toName:p.name,toPic:p.pic,status:"pending",at:F.serverTimestamp()});
+      await addFriend(d.data());
       input.value="";alert("রিকোয়েস্ট পাঠানো হয়েছে।");
     }catch(e){fail(e)}
     send.disabled=false},"main");
@@ -318,6 +358,7 @@ function friendsPage(){
 /* নতুন গ্রুপ: নাম ও সদস্য বাছাই */
 function newGroup(){
   const d=el("dialog",null,"ask"),name=el("input"),list=el("div",null,"picks");
+  const type=el("select");[["🌍 পাবলিক: যে কেউ যোগ দিতে পারবে","public"],["🔒 প্রাইভেট: অনুমোদন লাগবে","private"]].forEach(([t,x])=>type.add(new Option(t,x)));type.setAttribute("aria-label","গ্রুপের ধরন");
   name.maxLength=40;name.placeholder="গ্রুপের নাম";name.setAttribute("aria-label",name.placeholder);
   const boxes=friends().slice(0,49).map(f=>{const c=el("input");c.type="checkbox";c.value=f.id;list.append(add(el("label"),c,el("span",f.name)));return c});
   if(!boxes.length)list.append(el("small","পরে ফ্রেন্ড যোগ করতে পারবেন।"));
@@ -325,7 +366,7 @@ function newGroup(){
     const title=name.value.trim();if(!title)return name.focus();
     make.disabled=true;
     let ref;const members=[user.uid];
-    try{ref=await F.addDoc(F.collection(db,"groups"),{name:title,owner:user.uid,members,at:F.serverTimestamp()})}
+    try{ref=await F.addDoc(F.collection(db,"groups"),{name:title,owner:user.uid,members,type:type.value,at:F.serverTimestamp()})}
     catch(e){make.disabled=false;return fail(e)}
     let missed=0;
     for(const c of boxes.filter(c=>c.checked)){
@@ -334,7 +375,7 @@ function newGroup(){
     d.close();
     if(missed)alert(bn(missed)+" জনকে যোগ করা যায়নি।");
   },"main");
-  add(d,el("p","নতুন গ্রুপ"),name,el("div","সদস্য বাছুন","muted"),list,add(el("div",null,"bar"),btn("বাতিল",()=>d.close()),make));
+  add(d,el("p","নতুন গ্রুপ"),name,type,el("div","সদস্য বাছুন","muted"),list,add(el("div",null,"bar"),btn("বাতিল",()=>d.close()),make));
   d.onclose=()=>d.remove();
   document.body.append(d);d.showModal();
 }
@@ -348,13 +389,27 @@ function community(){
   const box=el("div");
   v.replaceChildren(el("h2","কমিউনিটি"),box,btn("➕ তৈরি করুন",newGroup,"main create"));
   const row=(icon,title,sub,f)=>add(btn(null,f,"chatrow"),el("span",icon,"chaticon"),add(el("span"),el("b",title),el("small",sub)));
-  redraw=()=>box.replaceChildren(row("🌐","গ্লোবাল","সবার জন্য",()=>go(globalChat)),...groups.map(g=>row("👥",g.name,bn(g.members.length)+" জন সদস্য",()=>go(groupPage(g.id)))));
+  redraw=()=>box.replaceChildren(row("🌐","গ্লোবাল","সবার জন্য",()=>go(globalChat)),...[...groups].sort((x,y)=>isMember(y)-isMember(x)).map(g=>
+    row(g.type==="public"?"👥":"🔒",g.name,(g.type==="public"?"পাবলিক":"প্রাইভেট")+" · "+bn(g.members.length)+" জন"+(isMember(g)?" · যোগ দিয়েছেন":""),()=>go(groupPage(g.id)))));
   redraw();
 }
 const groupPage=id=>function page(){
   const g=groups.find(x=>x.id===id);
-  if(!g)return v.replaceChildren(el("p","গ্রুপটি আর নেই।"));
-  chat(F.collection(db,"groups",id,"chat"),chatHead(g.name,btn("সদস্য",()=>go(membersPage(id)),"mini")),g.owner===user.uid);
+  if(g&&isMember(g))return chat(F.collection(db,"groups",id,"chat"),chatHead(g.name,btn("সদস্য",()=>go(membersPage(id)),"mini")),g.owner===user.uid);
+  const box=el("div");v.replaceChildren(box);
+  redraw=()=>{
+    const g=groups.find(x=>x.id===id);
+    if(!g)return box.replaceChildren(el("p","গ্রুপটি পাওয়া যায়নি।"));
+    if(isMember(g))return paint();
+    const open=g.type==="public",asked=joinsOut.find(j=>j.gid===id);
+    const act=async f=>{b.disabled=true;try{await f()}catch(e){b.disabled=false;fail(e)}};
+    const b=open?btn("যোগ দিন",()=>act(()=>F.updateDoc(groupRef(id),{members:[...g.members,user.uid]})),"main")
+      :asked?btn("রিকোয়েস্ট বাতিল করুন",()=>act(()=>F.deleteDoc(F.doc(db,"joins",asked.id))))
+      :btn("জয়েন রিকোয়েস্ট পাঠান",()=>act(()=>F.setDoc(F.doc(db,"joins",id+"_"+user.uid),{gid:id,uid:user.uid,owner:g.owner,name:myName().slice(0,30),pic:myPic(),at:F.serverTimestamp()})),"main");
+    box.replaceChildren(el("h2",g.name),el("p",(open?"🌍 পাবলিক":"🔒 প্রাইভেট")+" গ্রুপ · "+bn(g.members.length)+" জন","muted"),
+      ...(asked&&!open?[el("p","অ্যাডমিনের অনুমোদনের অপেক্ষায়।","card")]:[]),b);
+  };
+  redraw();
 };
 const membersPage=id=>function page(){
   const box=el("div");v.replaceChildren(box);
@@ -370,6 +425,7 @@ const membersPage=id=>function page(){
       try{await F.updateDoc(ref,{members:g.members.filter(x=>x!==user.uid)});history.go(-2)}catch(e){fail(e)}
     });
     box.replaceChildren(el("h2",g.name),el("p","সদস্য: "+bn(g.members.length)+" জন","muted"),
+      ...(owner?joinsIn.filter(j=>j.gid===id).map(j=>person({name:j.name,pic:j.pic,uid:j.uid},...joinButtons(j))):[]),
       ...(list.length?list.map(f=>g.members.includes(f.id)?person(f,el("small","আছে")):owner?person(f,btn("যোগ করুন",()=>F.updateDoc(ref,{members:[...g.members,f.id]}).catch(fail),"mini")):person(f,el("small","নেই"))):[el("p","যোগ করতে আগে ফ্রেন্ড বানান।","muted")]),leave);
   };
   redraw();
