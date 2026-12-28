@@ -26,11 +26,13 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import * as F from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { makeBank } from "./bank.js";
 import { firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js";
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=F.getFirestore(app);
 const $=id=>document.getElementById(id), N=s=>s.normalize();
 const K=["ক","খ","গ","ঘ"];
 let all=[],editing=null;
+const bank=makeBank(F,db,"admin");
 function parse(src){
   const out=[];let subject="",chapter="",q=null,last="";
   for(const line of N(src).split("\n").map(s=>s.trim()).filter(Boolean)){
@@ -59,10 +61,10 @@ function show(){
     const e=document.createElement("button");e.textContent="সম্পাদনা";
     e.onclick=()=>{editing=x.id;$("text").value=toText(x);$("save").textContent="পরিবর্তন সেভ করুন";scrollTo(0,0)};
     const d=document.createElement("button");d.textContent="মুছুন";
-    d.onclick=async()=>{if(!confirm("প্রশ্নটি মুছবেন?"))return;try{await F.deleteDoc(F.doc(db,"questions",x.id));await load()}catch(err){$("msg").textContent="মোছা যায়নি: "+err.code}};
+    d.onclick=async()=>{if(!confirm("প্রশ্নটি মুছবেন?"))return;try{const b=F.writeBatch(db);b.delete(F.doc(db,"questions",x.id));b.set(F.doc(db,"deleted",x.id),{at:F.serverTimestamp()});await b.commit();await load()}catch(err){$("msg").textContent="মোছা যায়নি: "+err.code}};
     c.append(e,d);return c}));
 }
-async function load(){const s=await F.getDocs(F.collection(db,"questions"));all=s.docs.map(d=>({id:d.id,...d.data()}));show()}
+async function load(){all=await bank.get(null,true);show()}
 $("find").oninput=show;
 async function reports(){
   const s=await F.getDocs(F.collection(db,"reports"));
@@ -87,7 +89,7 @@ $("save").onclick=async()=>{
     if(editing&&dup.length)throw new Error("এই প্রশ্নটি আগে থেকেই আছে।");
     if(fresh.length){
       const b=F.writeBatch(db);
-      fresh.forEach(x=>b.set(editing?F.doc(db,"questions",editing):F.doc(F.collection(db,"questions")),x));
+      fresh.forEach(x=>b.set(editing?F.doc(db,"questions",editing):F.doc(F.collection(db,"questions")),{...x,at:F.serverTimestamp()}));
       await b.commit();
     }
     editing=null;$("text").value="";$("save").textContent="সেভ করুন";
