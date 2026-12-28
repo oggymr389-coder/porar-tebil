@@ -102,3 +102,14 @@ button.send{width:auto;flex:none;margin:0;min-height:50px;padding:8px 16px}
 button.bell{position:relative;font-size:22px}
 .badge{position:absolute;top:-6px;right:-6px;min-width:22px;border-radius:11px;background:var(--bad);color:var(--card);font-size:13px;line-height:22px}
 .person{display:flex;align-items:center;gap:10px}.person span{flex:1}
+/* ভাসমান পিছনে বাটন, চ্যাট তালিকা */
+#back{position:sticky;top:70px;z-index:6;display:block;width:40px;height:40px;margin:5px 0;padding:0;border-radius:50%;text-align:center;box-shadow:0 2px 10px #0005}
+.chathead{position:sticky;top:70px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;margin:-45px 0 5px;padding-left:52px;background:var(--bg)}
+.chathead b{font-size:1.2rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(min-width:900px){#back,.chathead{top:8px}}
+.chatrow{display:flex;align-items:center;gap:12px}.chatrow small{display:block;color:var(--muted)}
+.chaticon{flex:none;width:44px;height:44px;border-radius:50%;background:var(--border);display:grid;place-items:center}
+.create{position:sticky;bottom:12px;margin-top:16px}
+@media(max-width:600px){.create{bottom:calc(74px + env(safe-area-inset-bottom))}}
+.picks{max-height:35vh;overflow:auto;text-align:left;margin-bottom:10px}
+.picks label{display:flex;align-items:center;gap:10px;padding:6px 0}.picks input{width:20px;height:20px;margin:0}

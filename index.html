@@ -7,11 +7,11 @@
 <link rel="manifest" href="manifest.json?v=2">
 <link rel="icon" href="icon-192.png?v=2">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <header><h1><img class="nv" src="icon-192.png" alt="">পড়ার টেবিল</h1><nav><button id="t-home"><img class="nv" src="ic-home.png" alt="">হোম</button><button id="t-wrong"><img class="nv" src="ic-wrong.png" alt="">ভুল</button><button id="t-me"><img class="nv" src="ic-profile.png" alt="">প্রোফাইল</button></nav></header>
-<button id="back" class="back" hidden>← পিছনে</button>
+<button id="back" class="back" hidden aria-label="পিছনে">←</button>
 <main id="v">লোড হচ্ছে…</main>
 <section id="me" hidden>
 <div id="prof" class="card"></div>
@@ -96,8 +96,8 @@ function stats(){
   h.replaceChildren(ring,t);
 }
 function home(){
-  const top=add(el("div",null,"top"),add(el("div"),el("div","স্বাগতম"),el("b",myName())),add(el("div",null,"actions"),btn("🔔",()=>go(notifications),"mini bell"),add(btn(null,()=>go(account),"back"),avatar())));
-  top.querySelector(".bell").id="bell";
+  const top=add(el("div",null,"top"),add(el("div"),el("div","স্বাগতম"),el("b",myName())),add(el("div",null,"actions"),btn("👥",()=>go(friendsPage),"mini bell friends"),btn("🔔",()=>go(notifications),"mini bell"),add(btn(null,()=>go(account),"back"),avatar())));
+  top.querySelector(".bell:not(.friends)").id="bell";top.querySelector(".friends").setAttribute("aria-label","ফ্রেন্ড");
   const hero=el("div",null,"hero");hero.id="hero";
   const grid=el("div",null,"grid");
   SUBJECTS.forEach(([name,icon,color])=>{
@@ -245,7 +245,7 @@ function chat(ref,head,canModerate){
   stopChat=()=>{unsub();clearInterval(every)};
 }
 /* ফ্রেন্ড, গ্রুপ, নোটিফিকেশন */
-let links=[],groups=[],unsubs=[],redraw=()=>{},tab="all";
+let links=[],groups=[],unsubs=[],redraw=()=>{};
 const isAdminUser=()=>user?.email?.toLowerCase()===ADMIN_EMAIL.toLowerCase();
 const myCode=()=>user.uid.slice(0,8);
 const myPic=()=>profile?.pic||user.photoURL||"";
@@ -283,46 +283,74 @@ function notifications(){
   };
   redraw();
 }
-function community(){
-  if(!user)return v.replaceChildren(el("h2","কমিউনিটি"),el("p","কথা বলতে প্রোফাইল থেকে লগইন করুন।"));
-  const tabs=add(el("div",null,"filters"),...[["all","সবার চ্যাট"],["groups","গ্রুপ"],["friends","ফ্রেন্ড"]].map(([k,t])=>{const b=btn(t,()=>{tab=k;paint()},"mini");b.setAttribute("aria-pressed",tab===k);return b}));
-  const head=[el("h2","কমিউনিটি"),tabs];
-  if(tab==="all")return chat(F.collection(db,"chat"),head,isAdminUser());
-  const box=el("div"),input=el("input"),isGroup=tab==="groups";
-  input.maxLength=isGroup?40:8;input.placeholder=isGroup?"নতুন গ্রুপের নাম":"ফ্রেন্ডের কোড";input.setAttribute("aria-label",input.placeholder);
-  const go_=btn(isGroup?"গ্রুপ বানান":"রিকোয়েস্ট পাঠান",async()=>{
-    const val=input.value.trim();if(!val)return;go_.disabled=true;
+function friendsPage(){
+  if(!user)return v.replaceChildren(el("h2","ফ্রেন্ড"),el("p","প্রোফাইল থেকে লগইন করুন।"));
+  const box=el("div"),input=el("input");
+  input.maxLength=8;input.placeholder="ফ্রেন্ডের কোড";input.setAttribute("aria-label",input.placeholder);
+  const send=btn("রিকোয়েস্ট পাঠান",async()=>{
+    const val=input.value.trim();if(!val)return;send.disabled=true;
     try{
-      if(isGroup)await F.addDoc(F.collection(db,"groups"),{name:val,owner:user.uid,members:[user.uid],at:F.serverTimestamp()});
-      else{
-        const d=await F.getDoc(F.doc(db,"people",val));
-        if(!d.exists())throw new Error("এই কোডে কেউ নেই।");
-        const p=d.data();
-        if(p.uid===user.uid)throw new Error("এটি আপনার নিজের কোড।");
-        const id=pairId(user.uid,p.uid);
-        if(links.some(l=>l.id===id))throw new Error("আগে থেকেই ফ্রেন্ড বা রিকোয়েস্ট আছে।");
-        await F.setDoc(F.doc(db,"links",id),{users:id.split("_"),from:user.uid,to:p.uid,fromName:myName().slice(0,30),fromPic:myPic(),toName:p.name,toPic:p.pic,status:"pending",at:F.serverTimestamp()});
-        alert("রিকোয়েস্ট পাঠানো হয়েছে।");
-      }
-      input.value="";
+      const d=await F.getDoc(F.doc(db,"people",val));
+      if(!d.exists())throw new Error("এই কোডে কেউ নেই।");
+      const p=d.data();
+      if(p.uid===user.uid)throw new Error("এটি আপনার নিজের কোড।");
+      const id=pairId(user.uid,p.uid);
+      if(links.some(l=>l.id===id))throw new Error("আগে থেকেই ফ্রেন্ড বা রিকোয়েস্ট আছে।");
+      await F.setDoc(F.doc(db,"links",id),{users:id.split("_"),from:user.uid,to:p.uid,fromName:myName().slice(0,30),fromPic:myPic(),toName:p.name,toPic:p.pic,status:"pending",at:F.serverTimestamp()});
+      input.value="";alert("রিকোয়েস্ট পাঠানো হয়েছে।");
     }catch(e){fail(e)}
-    go_.disabled=false},"main");
-  const code=isGroup?[]:[add(el("div",null,"card"),el("div","আমার কোড: "+myCode()),btn("কোড কপি করুন",()=>navigator.clipboard.writeText(myCode()).then(()=>alert("কপি হয়েছে।")).catch(()=>alert(myCode())),"mini"))];
-  v.replaceChildren(...head,...code,input,go_,box);
+    send.disabled=false},"main");
+  const code=add(el("div",null,"card"),el("div","আমার কোড: "+myCode()),btn("কোড কপি করুন",()=>navigator.clipboard.writeText(myCode()).then(()=>alert("কপি হয়েছে।")).catch(()=>alert(myCode())),"mini"));
+  v.replaceChildren(el("h2","ফ্রেন্ড"),code,input,send,box);
   redraw=()=>{
-    if(isGroup)return box.replaceChildren(...(groups.length?groups.map(g=>btn(g.name+" ("+bn(g.members.length)+" জন)",()=>go(groupPage(g.id)))):[el("p","এখনো কোনো গ্রুপ নেই।","muted")]));
-    const waiting=links.filter(l=>l.status==="pending");
+    const waiting=links.filter(l=>l.status==="pending"),list=friends();
     box.replaceChildren(
       ...waiting.map(l=>l.to===user.uid?person(other(l),...requestButtons(l)):person(other(l),el("small","অপেক্ষমাণ"),btn("বাতিল",()=>F.deleteDoc(F.doc(db,"links",l.id)).catch(fail),"mini"))),
-      el("h2","ফ্রেন্ড লিস্ট"),
-      ...(friends().length?friends().map(f=>person(f,btn("সরান",async()=>{if(await ask(f.name+"-কে ফ্রেন্ড লিস্ট থেকে সরাবেন?","সরান"))F.deleteDoc(F.doc(db,"links",pairId(user.uid,f.id))).catch(fail)},"mini"))):[el("p","এখনো কোনো ফ্রেন্ড নেই।","muted")]));
+      el("h2","ফ্রেন্ড লিস্ট ("+bn(list.length)+")"),
+      ...(list.length?list.map(f=>person(f,btn("সরান",async()=>{if(await ask(f.name+"-কে ফ্রেন্ড লিস্ট থেকে সরাবেন?","সরান"))F.deleteDoc(F.doc(db,"links",pairId(user.uid,f.id))).catch(fail)},"mini"))):[el("p","এখনো কোনো ফ্রেন্ড নেই।","muted")]));
   };
+  redraw();
+}
+/* নতুন গ্রুপ: নাম ও সদস্য বাছাই */
+function newGroup(){
+  const d=el("dialog",null,"ask"),name=el("input"),list=el("div",null,"picks");
+  name.maxLength=40;name.placeholder="গ্রুপের নাম";name.setAttribute("aria-label",name.placeholder);
+  const boxes=friends().slice(0,49).map(f=>{const c=el("input");c.type="checkbox";c.value=f.id;list.append(add(el("label"),c,el("span",f.name)));return c});
+  if(!boxes.length)list.append(el("small","পরে ফ্রেন্ড যোগ করতে পারবেন।"));
+  const make=btn("তৈরি করুন",async()=>{
+    const title=name.value.trim();if(!title)return name.focus();
+    make.disabled=true;
+    let ref;const members=[user.uid];
+    try{ref=await F.addDoc(F.collection(db,"groups"),{name:title,owner:user.uid,members,at:F.serverTimestamp()})}
+    catch(e){make.disabled=false;return fail(e)}
+    let missed=0;
+    for(const c of boxes.filter(c=>c.checked)){
+      try{await F.updateDoc(ref,{members:[...members,c.value]});members.push(c.value)}catch(e){missed++}
+    }
+    d.close();
+    if(missed)alert(bn(missed)+" জনকে যোগ করা যায়নি।");
+  },"main");
+  add(d,el("p","নতুন গ্রুপ"),name,el("div","সদস্য বাছুন","muted"),list,add(el("div",null,"bar"),btn("বাতিল",()=>d.close()),make));
+  d.onclose=()=>d.remove();
+  document.body.append(d);d.showModal();
+}
+const chatHead=(title,...more)=>[add(el("div",null,"chathead"),el("b",title),...more)];
+function globalChat(){
+  if(!user)return v.replaceChildren(el("p","প্রোফাইল থেকে লগইন করুন।"));
+  chat(F.collection(db,"chat"),chatHead("🌐 গ্লোবাল"),isAdminUser());
+}
+function community(){
+  if(!user)return v.replaceChildren(el("h2","কমিউনিটি"),el("p","কথা বলতে প্রোফাইল থেকে লগইন করুন।"));
+  const box=el("div");
+  v.replaceChildren(el("h2","কমিউনিটি"),box,btn("➕ তৈরি করুন",newGroup,"main create"));
+  const row=(icon,title,sub,f)=>add(btn(null,f,"chatrow"),el("span",icon,"chaticon"),add(el("span"),el("b",title),el("small",sub)));
+  redraw=()=>box.replaceChildren(row("🌐","গ্লোবাল","সবার জন্য",()=>go(globalChat)),...groups.map(g=>row("👥",g.name,bn(g.members.length)+" জন সদস্য",()=>go(groupPage(g.id)))));
   redraw();
 }
 const groupPage=id=>function page(){
   const g=groups.find(x=>x.id===id);
   if(!g)return v.replaceChildren(el("p","গ্রুপটি আর নেই।"));
-  chat(F.collection(db,"groups",id,"chat"),[el("h2",g.name),btn("👥 সদস্য ও ফ্রেন্ড যোগ",()=>go(membersPage(id)),"mini")],g.owner===user.uid);
+  chat(F.collection(db,"groups",id,"chat"),chatHead(g.name,btn("সদস্য",()=>go(membersPage(id)),"mini")),g.owner===user.uid);
 };
 const membersPage=id=>function page(){
   const box=el("div");v.replaceChildren(box);
@@ -525,7 +553,7 @@ onAuthStateChanged(auth,async u=>{
     try{profile=(await F.getDoc(F.doc(db,"profiles",u.uid))).data()||null}catch(e){console.warn(e)}
   }else if(was){P=blank();store()}
   startSocial();
-  const f=stack[stack.length-1];if(f===home||f===account||f===wrong||f===community||f===notifications)paint();
+  const f=stack[stack.length-1];if(f===home||f===account||f===wrong||f===community||f===notifications||f===friendsPage||f===globalChat)paint();
 });
 paint();
 </script>
