@@ -131,17 +131,18 @@ const copy=async(id,text)=>{const b=$(id),old=b.textContent;try{await navigator.
 $("cprompt").onclick=()=>$("ssubj").value?copy("cprompt",prompt1()):alert("আগে উপরের ঘরে বিষয় ও পত্র বাছুন, তাহলে প্রম্পটে ট্যাগের তালিকা যাবে।");
 $("ccheck").onclick=()=>copy("ccheck",PROOF);
 function parse(src){
-  const out=[];let subject="",chapter="",paper=0,q=null,last="";
+  const out=[];let subject="",chapter="",paper=0,q=null,last="",def="";
   for(const line of N(src).split("\n").map(s=>s.trim()).filter(Boolean)){
     let m;
-    if(m=line.match(new RegExp("^"+N("বিষয়")+"\\s*[:ঃ]\\s*(.*)"))){subject=m[1];paper=0;last=""}
+    if(m=line.match(new RegExp("^"+N("বিষয়")+"\\s*[:ঃ]\\s*(.*)"))){subject=m[1];paper=0;last="";q=null;def=""}
     else if(m=line.match(new RegExp("^"+N("অধ্যায়")+"\\s*[:ঃ]\\s*(.*)"))){chapter=m[1];last=""}
     else if(m=line.match(/^পত্র\s*[:ঃ]\s*(.*)/)){paper=/[১1]/.test(m[1])?1:/[২2]/.test(m[1])?2:0;if(!paper)throw new Error("পত্র ১ম বা ২য় লিখুন: "+line);last=""}
-    else if(m=line.match(/^প্রশ্ন\s*[:ঃ]\s*(.*)/)){q={subject,chapter,q:m[1],options:[],answer:-1,explanation:"",...(paper?{paper}:{})};out.push(q);last="q"}
+    else if(m=line.match(/^প্রশ্ন\s*[:ঃ]\s*(.*)/)){q={subject,chapter,q:m[1],options:[],answer:-1,explanation:"",...(paper?{paper}:{}),...(def?{src:def}:{})};out.push(q);last="q"}
     else if(q&&(m=line.match(/^([কখগঘ])\s*[).।]\s*(.*)/))){q.options[K.indexOf(m[1])]=m[2];last=""}
     else if(q&&(m=line.match(/^উত্তর\s*[:ঃ]\s*([কখগঘ])/))){q.answer=K.indexOf(m[1]);last=""}
     else if(q&&(m=line.match(/^ব্যাখ্যা\s*[:ঃ]\s*(.*)/))){q.explanation=m[1];last="explanation"}
     else if(q&&(m=line.match(/^ট্যাগ\s*[:ঃ]\s*(\S+)/))){q.code=m[1];last=""}
+    else if(m=line.match(/^সূত্র\s*[:ঃ]\s*(.*)/)){if(q){if(m[1])q.src=m[1]}else def=m[1];last=""}
     else if(q&&last)q[last]+="\n"+line;
     else throw new Error("এই লাইনটি বোঝা যায়নি: "+line);
   }
@@ -155,7 +156,7 @@ function parse(src){
   const bad=out.find(x=>!S.includes(x.subject));if(bad)throw new Error("অচেনা বিষয়: "+bad.subject);
   return out;
 }
-const toText=x=>`বিষয়: ${x.subject}\n${x.paper?"পত্র: "+(x.paper===1?"১ম":"২য়")+"\n":""}অধ্যায়: ${x.chapter}\nপ্রশ্ন: ${x.q}\n${x.options.map((o,i)=>K[i]+") "+o).join("\n")}\nউত্তর: ${K[x.answer]}\nব্যাখ্যা: ${x.explanation}`;
+const toText=x=>`বিষয়: ${x.subject}\n${x.paper?"পত্র: "+(x.paper===1?"১ম":"২য়")+"\n":""}অধ্যায়: ${x.chapter}\nপ্রশ্ন: ${x.q}\n${x.options.map((o,i)=>K[i]+") "+o).join("\n")}\nউত্তর: ${K[x.answer]}\nব্যাখ্যা: ${x.explanation}${x.src?"\nসূত্র: "+x.src:""}`;
 /* ডুপ্লিকেট: একই বিষয়, প্রশ্ন ও চারটি অপশন (অপশনের ক্রম যা-ই হোক) */
 const clean=t=>String(t).normalize("NFC").replace(/[\s\u200b-\u200d]+/g,"").replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[।?.!:ঃ,]+$/,"");
 const keyOf=x=>JSON.stringify([clean(x.subject),clean(x.q),x.options.map(clean).sort()]);

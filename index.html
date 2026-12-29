@@ -999,7 +999,7 @@ function run(list,exam,neg,secs){
     prev.disabled=at===0;next.hidden=at===ids.length-1;
     const dots=el("div",null,"dots");
     ids.forEach(k=>{const x=list[k];dots.append(btn(bn(k+1),()=>{i=k;draw()},(picked[k]==null?"":over||!exam?(picked[k]===x.answer?"right":"wrong"):"done")+(k===i?" now":"")))});
-    v.replaceChildren(...chips,add(el("div",null,"bar"),el("span","প্রশ্ন "+bn(i+1)+" / "+bn(list.length)),clock),el("div",q.q,"card"),...opts,
+    v.replaceChildren(...chips,add(el("div",null,"bar"),el("span","প্রশ্ন "+bn(i+1)+" / "+bn(list.length)),clock),el("div",q.q,"card"),...(q.src?[el("p","সূত্র: "+q.src,"muted")]:[]),...opts,
       ...(shown()&&q.explanation?[el("p","ব্যাখ্যা: "+q.explanation,"muted")]:[]),add(el("div",null,"bar"),prev,next),...extra,dots,
       ...(over?[]:[btn("শেষ করুন",async()=>{
         const rest=list.filter((x,k)=>picked[k]==null).length;
