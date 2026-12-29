@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>প্রশ্ন ব্যাকআপ</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>প্রশ্ন ব্যাকআপ</h1>
+<p>অ্যাডমিনের Google অ্যাকাউন্ট দিয়ে লগইন করলে সব প্রশ্ন একটা ফাইলে নামবে।</p>
+<button id="go" class="main">লগইন করে ব্যাকআপ নামান</button>
+<p id="msg"></p>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, getDocsFromServer } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js";
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const go=document.getElementById("go"),msg=document.getElementById("msg");
+go.onclick=async()=>{
+  go.disabled=true;
+  try{
+    const {user}=await signInWithPopup(auth,new GoogleAuthProvider());
+    if(user.email.toLowerCase()!==ADMIN_EMAIL.toLowerCase())throw new Error("এই ইমেইল অ্যাডমিন নয়।");
+    msg.textContent="প্রশ্ন আনা হচ্ছে…";
+    const s=await getDocsFromServer(collection(db,"questions"));
+    const list=s.docs.map(d=>({id:d.id,...d.data()}));
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(list,null,1)],{type:"application/json"}));
+    a.download="questions-backup-"+new Date().toLocaleDateString("en-CA")+".json";
+    a.textContent="ফাইল না নামলে এখানে চাপুন";
+    a.click();
+    const by={};list.forEach(q=>by[q.subject]=(by[q.subject]||0)+1);
+    msg.style.whiteSpace="pre-line";
+    msg.textContent="মোট "+list.length+"টি প্রশ্ন\n"+Object.entries(by).map(([k,n])=>k+": "+n).join("\n")+"\n";
+    msg.append(a);
+  }catch(e){msg.textContent="ব্যাকআপ হয়নি: "+(e.code||e.message)}
+  go.disabled=false;
+};
+</script>
+</body>
+</html>
