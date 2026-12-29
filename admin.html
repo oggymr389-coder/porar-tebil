@@ -31,6 +31,16 @@
 <section data-p="tool" hidden>
 <h2>ব্যাকআপ</h2>
 <button id="backup">সব প্রশ্নের ব্যাকআপ নামান</button>
+<h2>প্রশ্নে ট্যাগ বসান</h2>
+<p class="muted">শুরু করার আগে ব্যাকআপ নামিয়ে রাখুন। প্রশ্ন মুছবে না, শুধু ট্যাগ বদলাবে।</p>
+<select id="tsub"></select>
+<input id="tfind" placeholder="প্রশ্ন বা পুরোনো অধ্যায় দিয়ে খুঁজুন">
+<label class="muted">প্রস্তাবের ফাইল (থাকলে): <input type="file" id="tfile" accept=".json"></label>
+<p id="tcount" class="muted"></p>
+<button id="tall">দেখানো সব বাছাই / বাদ</button>
+<div id="tlist"></div>
+<div id="tpick"><select id="tch"></select><select id="ttp"></select><select id="tsb"></select></div>
+<button id="tsave" class="main">বাছাই করা প্রশ্নে ট্যাগ বসান</button>
 <h2>পুরোনো অধ্যায় মেলান</h2>
 <div id="papers"></div>
 <h2>প্রশ্ন মুছে ফেলা</h2>
@@ -128,7 +138,7 @@ $("wipe").onclick=async()=>{
 };
 /* সিলেবাস ড্রপডাউন */
 const opt=(sel,first,items)=>{sel.replaceChildren(new Option(first,""),...items.map(([t,v])=>new Option(t,v)));sel.hidden=!items.length};
-const chLabel=c=>"২য় পত্র, অধ্যায় "+c.no+": "+c.name, chItems=()=>SYL.map(c=>[chLabel(c),c.id]);
+const chLabel=c=>c.subject+" "+(c.paper===1?"১ম":"২য়")+" পত্র, অধ্যায় "+c.no+": "+c.name, chItems=()=>SYL.map(c=>[chLabel(c),c.id]);
 const picked=()=>{const c=SYL.find(x=>x.id===$("sch").value),t=c?.topics.find(x=>x.id===$("stp").value);return{c,t,s:t?.subs.find(x=>x.id===$("ssb").value)}};
 function fill(x={}){
   opt($("sch"),"সিলেবাস ছাড়া (বিষয় ও অধ্যায় নিজে লিখব)",chItems());$("sch").value=x.chId||"";
@@ -146,8 +156,8 @@ function papers(){
   all.filter(x=>!x.chId&&x.paper!==1&&N(x.subject)===SYL[0].subject).forEach(x=>g.set(x.chapter,[...(g.get(x.chapter)||[]),x]));
   const rows=[...g].sort().map(([name,list])=>{
     const c=document.createElement("div"),s=document.createElement("select");c.className="card";c.textContent=name+" ("+list.length+"টি)";
-    opt(s,"এখন থাক",[...chItems(),["১ম পত্রের অধ্যায় (তালিকা পরে)","p1"]]);s.hidden=false;
-    s.value=choice.get(name)??SYL.find(y=>flat(y.name)===flat(name))?.id??"";
+    opt(s,"এখন থাক",[...chItems().filter(([,id])=>id.startsWith("bio")),["১ম পত্রের অধ্যায় (তালিকা পরে)","p1"]]);s.hidden=false;
+    s.value=choice.get(name)??SYL.find(y=>y.subject===SYL[0].subject&&flat(y.name)===flat(name))?.id??"";
     choice.set(name,s.value);s.onchange=()=>choice.set(name,s.value);c.append(s);return c});
   const b=document.createElement("button");b.className="main";b.textContent="বাছাই করা সব সেভ করুন";
   b.onclick=async()=>{
@@ -164,7 +174,70 @@ function papers(){
   };
   $("papers").replaceChildren(...(rows.length?[...rows,b]:["জীববিজ্ঞানের সব অধ্যায় মেলানো আছে।"]));
 }
-async function load(){all=await bank.get(null,true);filters();show();papers()}
+/* প্রশ্নে ট্যাগ: হাতে বেছে, অথবা প্রস্তাবের ফাইল [{id,chId,topic,sub}] থেকে */
+const sel=new Set();let plan=null,shown=[];
+const find3=(chId,topic,sb)=>{const c=SYL.find(x=>x.id===chId),t=c?.topics.find(x=>x.id===topic);return{c,t,s:t?.subs.find(x=>x.id===sb)}};
+const label=({c,t,s})=>[c&&chLabel(c),t?.name,s?.name].filter(Boolean).join(" → ");
+const partial=x=>{const {c,t,s}=find3(x.chId,x.topic,x.sub);return !c||!t||(t.subs.length>0&&!s)};
+function tagOpts(chId="",topic="",sb=""){
+  opt($("tch"),"অধ্যায় বাছুন",SYL.filter(c=>c.subject===$("tsub").value).map(c=>[chLabel(c),c.id]));$("tch").value=chId;
+  opt($("ttp"),"টপিক বাছুন",(find3(chId).c?.topics||[]).map(t=>[t.name,t.id]));$("ttp").value=topic;
+  opt($("tsb"),"সাব-টপিক বাছুন",(find3(chId,topic).t?.subs||[]).map(t=>[t.name,t.id]));$("tsb").value=sb;
+}
+function tagList(){
+  const su=$("tsub").value,word=N($("tfind").value);
+  const found=all.filter(x=>(plan?plan.has(x.id):N(x.subject)===su&&partial(x))&&N(x.q+" "+x.chapter).includes(word));
+  shown=found.slice(0,100);
+  const count=()=>$("tcount").textContent=(plan?"প্রস্তাব আছে ":"ট্যাগ বাকি ")+found.length+"টি প্রশ্নে"+(found.length>100?" (প্রথম ১০০টি দেখানো হচ্ছে)":"")+", বাছাই "+sel.size+"টি";
+  count();
+  $("tlist").replaceChildren(...shown.map(x=>{
+    const row=document.createElement("label"),c=document.createElement("input"),text=document.createElement("span"),info=document.createElement("small");
+    row.className="chap";c.type="checkbox";c.checked=sel.has(x.id);c.onchange=()=>{c.checked?sel.add(x.id):sel.delete(x.id);count()};
+    const p=plan?.get(x.id);
+    info.textContent=p?"প্রস্তাব: "+label(find3(p.chId,p.topic,p.sub)):"এখন: "+(label(find3(x.chId,x.topic,x.sub))||x.chapter);
+    text.append(x.q,info);row.append(c,text);return row}));
+}
+function tagger(){
+  const v=$("tsub").value;
+  opt($("tsub"),"বিষয় বাছুন",[...new Set(SYL.map(c=>c.subject))].map(x=>[x,x]));$("tsub").value=v;
+  tagOpts($("tch").value,$("ttp").value,$("tsb").value);tagList();
+}
+function reset(){plan=null;sel.clear();$("tfile").value="";$("tpick").hidden=false}
+$("tsub").onchange=()=>{reset();$("tfind").value="";tagOpts();tagList()};
+$("tch").onchange=()=>tagOpts($("tch").value);
+$("ttp").onchange=()=>tagOpts($("tch").value,$("ttp").value);
+$("tfind").oninput=()=>{sel.clear();tagList()};
+$("tall").onclick=()=>{const on=!shown.every(x=>sel.has(x.id));shown.forEach(x=>on?sel.add(x.id):sel.delete(x.id));tagList()};
+$("tfile").onchange=async()=>{
+  try{
+    const rows=JSON.parse(await $("tfile").files[0].text()),ids=new Set(all.map(x=>x.id));
+    const good=rows.filter(r=>{const f=find3(r.chId,r.topic,r.sub);return ids.has(r.id)&&f.c&&(!r.topic||f.t)&&(!r.sub||f.s)});
+    if(!good.length)throw new Error("ফাইলে মেলার মতো কোনো প্রশ্ন নেই।");
+    plan=new Map(good.map(r=>[r.id,r]));sel.clear();$("tpick").hidden=true;$("tfind").value="";tagList();
+    if(rows.length>good.length)alert((rows.length-good.length)+"টি সারি মেলেনি, বাদ গেছে।");
+  }catch(e){reset();tagList();alert("ফাইল পড়া যায়নি: "+e.message)}
+};
+$("tsave").onclick=async()=>{
+  const manual={chId:$("tch").value,topic:$("ttp").value,sub:$("tsb").value};
+  if(!plan&&!manual.chId)return alert("আগে অধ্যায় বাছুন।");
+  const todo=all.filter(x=>sel.has(x.id));
+  if(!todo.length)return alert("আগে প্রশ্নে টিক দিন।");
+  if(!confirm(todo.length+"টি প্রশ্নে ট্যাগ বসবে।\n"+(plan?"প্রস্তাবের ফাইল অনুযায়ী":label(find3(manual.chId,manual.topic,manual.sub)))))return;
+  $("tsave").disabled=true;let done=0;
+  try{
+    while(done<todo.length){
+      const w=F.writeBatch(db),part=todo.slice(done,done+400);
+      part.forEach(x=>{const r=plan?plan.get(x.id):manual,{c,t,s}=find3(r.chId,r.topic,r.sub);
+        w.update(F.doc(db,"questions",x.id),{subject:c.subject,chapter:c.name,paper:c.paper,chId:c.id,topic:t?t.id:F.deleteField(),sub:s?s.id:F.deleteField(),at:F.serverTimestamp()})});
+      await w.commit();done+=part.length;
+    }
+    todo.forEach(x=>{sel.delete(x.id);plan?.delete(x.id)});
+    if(plan&&!plan.size)reset();
+    alert(done+"টি প্রশ্নে ট্যাগ বসেছে।");
+  }catch(e){alert(done+"টিতে বসেছে, এরপর আটকে গেছে: "+(e.code||e.message))}
+  await load();$("tsave").disabled=false;
+};
+async function load(){all=await bank.get(null,true);filters();show();papers();tagger()}
 $("find").oninput=show;
 async function reports(){
   const s=await F.getDocs(F.collection(db,"reports"));
