@@ -7,6 +7,18 @@
 <title>প্রশ্নব্যাঙ্ক অ্যাডমিন</title>
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="style.css?v=6">
+<style>
+.step{--s:#3b6fe0;border:1px solid var(--border);border-left:6px solid var(--s);border-radius:12px;padding:8px 12px 12px;margin:14px 0;background:color-mix(in srgb,var(--s) 9%,transparent)}
+.step h3{color:var(--text);margin:4px 0 8px;font-size:1.05rem}
+.step.two{--s:#d9822b}.step.three{--s:#1f9d63}
+.three .main{background:#16794c;border-color:#16794c;color:#fff}
+.row3{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.tag{display:inline-block;margin-right:8px;padding:0 9px;border-radius:20px;font-size:13px;font-weight:700;color:#fff;background:#16794c}
+.tag.ch{background:#c62828}.tag.tp{background:#b4530a}.tag.sb{background:#7c4dcc}
+#tlist .chap:has(input:checked){border:2px solid #1f9d63;background:color-mix(in srgb,#1f9d63 16%,var(--card))}
+#tcount{font-size:17px;font-weight:700;color:var(--text)}
+details.pickbox{border-left:6px solid var(--accent)}details.pickbox:last-of-type{border-left-color:var(--bad)}
+</style>
 </head>
 <body>
 <p><a href="index.html">← প্র্যাকটিস পেজ</a></p>
@@ -36,16 +48,24 @@
 <details class="card pickbox" open>
 <summary><b>প্রশ্নে ট্যাগ বসান</b></summary>
 <p class="muted">শুরুর আগে ব্যাকআপ নামিয়ে রাখুন। প্রশ্ন মুছবে না, শুধু ট্যাগ বদলাবে।</p>
-<h3>ধাপ ১: বিষয় বাছুন</h3>
+<div class="step">
+<h3>ধাপ ১: কোন প্রশ্ন দেখবেন?</h3>
 <select id="tsub"></select>
+<div id="tflt" class="row3"><select id="tpap"><option value="">সব পত্র</option><option value="1">১ম পত্র</option><option value="2">২য় পত্র</option></select><select id="tchf"></select><select id="tstat"><option value="todo">ট্যাগ বাকি</option><option value="done">ট্যাগ হয়েছে</option><option value="">সব প্রশ্ন</option></select></div>
 <label class="muted">প্রস্তাবের ফাইল (থাকলে): <input type="file" id="tfile" accept=".json"></label>
+</div>
+<div class="step two">
 <h3>ধাপ ২: প্রশ্নে টিক দিন</h3>
 <input id="tfind" placeholder="প্রশ্ন বা পুরোনো অধ্যায় দিয়ে খুঁজুন">
 <p id="tcount" class="muted"></p>
 <button id="tall">দেখানো সব বাছাই / বাদ</button>
 <div id="tlist" style="max-height:45vh;overflow-y:auto"></div>
-<div id="tpick"><h3>ধাপ ৩: অধ্যায় ও টপিক বাছুন</h3><select id="tch"></select><select id="ttp"></select><select id="tsb"></select></div>
+</div>
+<div class="step three">
+<h3>ধাপ ৩: ট্যাগ বসান</h3>
+<div id="tpick"><select id="tch"></select><select id="ttp"></select><select id="tsb"></select></div>
 <button id="tsave" class="main">বাছাই করা প্রশ্নে ট্যাগ বসান</button>
+</div>
 </details>
 <details class="card pickbox">
 <summary><b>ব্যাকআপ</b></summary>
@@ -241,26 +261,45 @@ function tagOpts(chId="",topic="",sb=""){
   opt($("ttp"),"টপিক বাছুন",(find3(chId).c?.topics||[]).map(t=>[t.name,t.id]));$("ttp").value=topic;
   opt($("tsb"),"সাব-টপিক বাছুন",(find3(chId,topic).t?.subs||[]).map(t=>[t.name,t.id]));$("tsb").value=sb;
 }
+function filterOpts(){
+  const su=$("tsub").value,pa=+$("tpap").value,v=$("tchf").value;
+  const list=SYL.filter(c=>c.subject===su&&(!pa||c.paper===pa));
+  opt($("tchf"),"সব অধ্যায়",[...list.map(c=>[(pa?"":c.paper===1?"১ম: ":"২য়: ")+"অধ্যায় "+c.no+": "+c.name,c.id]),["অধ্যায় ঠিক করা হয়নি","none"]]);
+  $("tchf").hidden=false;$("tchf").value=v==="none"||list.some(c=>c.id===v)?v:"";
+}
+const state=x=>{const {c,t}=find3(x.chId,x.topic,x.sub);return !c?["ch","অধ্যায় বাকি"]:!t?["tp","টপিক বাকি"]:partial(x)?["sb","সাব-টপিক বাকি"]:["ok","✓ হয়েছে"]};
 function tagList(){
-  const su=$("tsub").value,word=N($("tfind").value);
-  const found=all.filter(x=>(plan?plan.has(x.id):N(x.subject)===su&&partial(x))&&N(x.q+" "+x.chapter).includes(word));
+  const su=$("tsub").value,pa=+$("tpap").value,ch=$("tchf").value,st=$("tstat").value,word=N($("tfind").value);
+  $("tflt").hidden=!!plan;
+  const scope=all.filter(x=>{
+    if(plan)return plan.has(x.id);
+    const c=find3(x.chId).c,p=c?c.paper:x.paper;
+    return N(x.subject)===su&&(!pa||p===pa)&&(ch==="none"?!c:!ch||x.chId===ch)});
+  const left=scope.filter(partial).length;
+  const found=scope.filter(x=>(plan||!st||partial(x)===(st==="todo"))&&N(x.q+" "+x.chapter).includes(word));
   shown=found.slice(0,100);
-  const count=()=>$("tcount").textContent=(plan?"প্রস্তাব আছে ":"ট্যাগ বাকি ")+found.length+"টি প্রশ্নে"+(found.length>100?" (প্রথম ১০০টি দেখানো হচ্ছে)":"")+", বাছাই "+sel.size+"টি";
+  const count=()=>{
+    $("tcount").textContent=plan?"ফাইলের প্রস্তাব: "+found.length+"টি":!su?"আগে বিষয় বাছুন।":!scope.length?"এখানে এখনো কোনো প্রশ্ন নেই।":left?"🟠 বাকি "+left+"টি  •  ✅ হয়েছে "+(scope.length-left)+"টি":"✅ সব ট্যাগ করা আছে ("+scope.length+"টি)";
+    if(found.length>100)$("tcount").textContent+=" (প্রথম ১০০টি দেখানো হচ্ছে)";
+    $("tsave").textContent=sel.size?sel.size+"টি প্রশ্নে ট্যাগ বসান":"আগে প্রশ্নে টিক দিন";
+  };
   count();
   $("tlist").replaceChildren(...shown.map(x=>{
-    const row=document.createElement("label"),c=document.createElement("input"),text=document.createElement("span"),info=document.createElement("small");
+    const row=document.createElement("label"),c=document.createElement("input"),text=document.createElement("span"),info=document.createElement("small"),badge=document.createElement("b");
     row.className="chap";c.type="checkbox";c.checked=sel.has(x.id);c.onchange=()=>{c.checked?sel.add(x.id):sel.delete(x.id);count()};
-    const p=plan?.get(x.id);
-    info.textContent=p?"প্রস্তাব: "+label(find3(p.chId,p.topic,p.sub)):"এখন: "+(label(find3(x.chId,x.topic,x.sub))||x.chapter);
+    const p=plan?.get(x.id),[cls,name]=state(x);
+    badge.className="tag "+cls;badge.textContent=name;
+    info.append(badge,p?"প্রস্তাব: "+label(find3(p.chId,p.topic,p.sub)):label(find3(x.chId,x.topic,x.sub))||x.chapter);
     text.append(x.q,info);row.append(c,text);return row}));
 }
 function tagger(){
   const v=$("tsub").value;
   opt($("tsub"),"বিষয় বাছুন",[...new Set(SYL.map(c=>c.subject))].map(x=>[x,x]));$("tsub").value=v;
-  tagOpts($("tch").value,$("ttp").value,$("tsb").value);tagList();
+  filterOpts();tagOpts($("tch").value,$("ttp").value,$("tsb").value);tagList();
 }
 function reset(){plan=null;sel.clear();$("tfile").value="";$("tpick").hidden=false}
-$("tsub").onchange=()=>{reset();$("tfind").value="";tagOpts();tagList()};
+$("tsub").onchange=()=>{reset();$("tfind").value="";$("tpap").value="";filterOpts();tagOpts();tagList()};
+$("tpap").onchange=$("tchf").onchange=$("tstat").onchange=()=>{sel.clear();filterOpts();const f=$("tchf").value;tagOpts(f==="none"?"":f);tagList()};
 $("tch").onchange=()=>tagOpts($("tch").value);
 $("ttp").onchange=()=>tagOpts($("tch").value,$("ttp").value);
 $("tfind").oninput=()=>{sel.clear();tagList()};
