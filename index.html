@@ -808,27 +808,48 @@ const sync=()=>{clearTimeout(syncLater);syncLater=setTimeout(()=>{if(user)F.setD
 /* পত্র ও অধ্যায় বাছাই: কিছু না বাছলে দেখানো সব অধ্যায় */
 const PAPERED=SUBJECTS.slice(0,6).map(x=>x[0].normalize()), PAPER={1:"১ম পত্র",2:"২য় পত্র",0:"পত্র ঠিক করা হয়নি"};
 function picker(name,all){
-  const box=el("div"),list=el("div"),done=new Set(ansMap()[name]),sel=new Set(),has=PAPERED.includes(name.normalize());
+  const box=el("div"),list=el("div"),done=new Set(ansMap()[name]),sel=new Set(),fine=new Map(),opened=new Set(),has=PAPERED.includes(name.normalize());
   const key=q=>(q.paper||0)+"|"+q.chapter;
   let paper=has?null:0;
   const inPaper=()=>paper===null?[]:paper===1||paper===2?all.filter(q=>q.paper===paper):all;
+  /* টপিক ও সাব-টপিক: কিছু না বাছলে পুরো অধ্যায় */
+  function topicBox(k,g){
+    const count=(f,id)=>g.qs.filter(q=>q[f]===id).length;
+    const topics=(g.y?.topics||[]).filter(t=>count("topic",t.id));
+    if(!topics.length)return [];
+    const picked=fine.get(k)||new Set();
+    const item=(t,f,drop,pad)=>{
+      const c=el("input");c.type="checkbox";c.checked=picked.has(t.id);
+      c.onchange=()=>{
+        if(c.checked){drop.forEach(x=>picked.delete(x));picked.add(t.id);sel.add(k)}else picked.delete(t.id);
+        fine.set(k,picked);draw()};
+      const row=add(el("label",null,"chap"),c,el("span",t.name+" ("+bn(count(f,t.id))+"টি)","grow"));
+      row.style.marginLeft=pad;return row};
+    const d=el("details");d.open=opened.has(k);d.ontoggle=()=>d.open?opened.add(k):opened.delete(k);
+    d.style.marginLeft="24px";
+    add(d,el("summary","টপিক বাছুন"+(picked.size?" ("+bn(picked.size)+"টি বাছা)":"")),...topics.flatMap(t=>[
+      item(t,"topic",t.subs.map(x=>x.id),"0"),
+      ...t.subs.filter(x=>count("sub",x.id)).map(x=>item(x,"sub",[t.id],"24px"))]));
+    return [d];
+  }
+  const wanted=q=>{const k=key(q),f=fine.get(k);return sel.has(k)&&(!f?.size||f.has(q.topic)||f.has(q.sub))};
   function draw(){
     const groups=new Map();
-    inPaper().forEach(q=>{const k=key(q),y=SYL.find(x=>x.id===q.chId),g=groups.get(k)||{p:q.paper||0,id:q.chId||"~",c:y?"অধ্যায় "+y.no+": "+y.name:q.chapter,t:0,d:0};g.t++;if(done.has(q.id))g.d++;groups.set(k,g)});
+    inPaper().forEach(q=>{const k=key(q),y=SYL.find(x=>x.id===q.chId),g=groups.get(k)||{p:q.paper||0,id:"~",c:q.chapter,t:0,d:0,qs:[]};if(y){g.y=y;g.id=y.id;g.c="অধ্যায় "+y.no+": "+y.name}g.qs.push(q);g.t++;if(done.has(q.id))g.d++;groups.set(k,g)});
     const rows=[...groups].sort(([,a],[,b])=>(a.p||3)-(b.p||3)||a.id.localeCompare(b.id)||a.c.localeCompare(b.c,"bn",{numeric:true}));
     let last;
     const items=rows.flatMap(([k,g])=>{
-      const c=el("input");c.type="checkbox";c.checked=sel.has(k);c.onchange=()=>c.checked?sel.add(k):sel.delete(k);
+      const c=el("input");c.type="checkbox";c.checked=sel.has(k);c.onchange=()=>{if(c.checked)sel.add(k);else{sel.delete(k);fine.delete(k);draw()}};
       const m=el("span",null,"meter"),u=el("u");u.style.width=g.d*100/g.t+"%";m.append(u);
       const row=add(el("label",null,"chap"),c,add(el("span",null,"grow"),el("span",g.c),el("small",bn(g.d)+" / "+bn(g.t)+"টি হয়েছে"),m));
-      const head=has&&paper===3&&last!==g.p?[el("h3",PAPER[g.p])]:[];last=g.p;return [...head,row]});
-    const every=on=>()=>{rows.forEach(([k])=>on?sel.add(k):sel.delete(k));draw()};
+      const head=has&&paper===3&&last!==g.p?[el("h3",PAPER[g.p])]:[];last=g.p;return [...head,row,...topicBox(k,g)]});
+    const every=on=>()=>{fine.clear();rows.forEach(([k])=>on?sel.add(k):sel.delete(k));draw()};
     list.replaceChildren(...(paper===null?[]:rows.length?[add(el("div",null,"filters"),btn("সব বাছাই",every(true),"mini"),btn("সব বাদ",every(false),"mini")),...items,el("small","কিছু না বাছলে উপরের সব অধ্যায় থেকে প্রশ্ন আসবে।","muted")]:[el("p","এখানে এখনো প্রশ্ন নেই।")]));
   }
   if(has){
     const tabs=add(el("div",null,"filters"),...[[1,"১ম পত্র"],[2,"২য় পত্র"],[3,"দুই পত্র"]].map(([p,t])=>{
       const b=btn(t,()=>{
-        paper=p===3?3:p;sel.clear();
+        paper=p===3?3:p;sel.clear();fine.clear();
         [...tabs.children].forEach(x=>x.setAttribute("aria-pressed",x===b));
         if(p===3)all.forEach(q=>sel.add(key(q)));
         draw();
@@ -838,7 +859,7 @@ function picker(name,all){
   box.append(list);draw();
   /* paper 3 = দুই পত্র (পত্রহীন পুরোনো প্রশ্নসহ) */
   const shownList=()=>paper===3?all:inPaper();
-  return {el:box,chosen:()=>paper!==null,list:()=>{const l=shownList(),x=l.filter(q=>sel.has(key(q)));return x.length?x:l}};
+  return {el:box,chosen:()=>paper!==null,list:()=>{const l=shownList(),x=l.filter(wanted);return x.length?x:l}};
 }
 function setup(name){return async function screen(){
   v.replaceChildren(el("p","লোড হচ্ছে…"));
