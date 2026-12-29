@@ -171,3 +171,10 @@ button.quote{margin:2px 0 4px;padding:4px 8px;font-size:14px;border:0;border-lef
 .quiz{margin-top:6px;background:var(--card);color:var(--text);border-radius:12px;padding:10px}
 .quiz small,.quiz b{display:block}.quiz button{margin:6px 0 0;padding:6px 10px}
 .flash .bubble{outline:3px solid var(--ring)}
+
+/* অধ্যায় বাছাই */
+.chap{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 14px;margin:8px 0;cursor:pointer}
+.chap input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--accent)}
+.chap span span,.chap small{display:block}.chap small{color:var(--muted);font-size:14px}
+.chap .meter{--c:var(--ok)}
+.pickbox{white-space:normal;margin:0 0 12px;padding:8px 14px}.pickbox summary{cursor:pointer;color:var(--accent)}

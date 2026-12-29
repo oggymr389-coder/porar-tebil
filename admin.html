@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>প্রশ্নব্যাঙ্ক অ্যাডমিন</title>
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <p><a href="index.html">← প্র্যাকটিস পেজ</a></p>
@@ -14,9 +14,12 @@
 <button id="login" class="main">Google দিয়ে লগইন</button>
 <div id="area" hidden>
 <p class="muted">প্রতিটি প্রশ্নের মাঝে ফাঁকা লাইন রাখতে পারেন। বিষয় ও অধ্যায় না লিখলে আগেরটাই ধরা হবে।</p>
-<textarea id="text" rows="12" placeholder="বিষয়: …&#10;অধ্যায়: …&#10;প্রশ্ন: …&#10;ক) …&#10;খ) …&#10;গ) …&#10;ঘ) …&#10;উত্তর: খ&#10;ব্যাখ্যা: …"></textarea>
+<select id="sch"></select><select id="stp" hidden></select><select id="ssb" hidden></select>
+<textarea id="text" rows="12" placeholder="বিষয়: …&#10;পত্র: ১ম&#10;অধ্যায়: …&#10;প্রশ্ন: …&#10;ক) …&#10;খ) …&#10;গ) …&#10;ঘ) …&#10;উত্তর: খ&#10;ব্যাখ্যা: …"></textarea>
 <button id="save" class="main">সেভ করুন</button>
 <p id="msg" style="white-space:pre-line"></p>
+<h2>পুরোনো অধ্যায় মেলান</h2>
+<div id="papers"></div>
 <h2>ভুলের রিপোর্ট</h2>
 <div id="reports"></div>
 <input id="find" placeholder="প্রশ্ন খুঁজুন">
@@ -27,6 +30,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import * as F from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { makeBank } from "./bank.js";
+import { SYL } from "./syllabus.js";
 import { firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js";
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=F.getFirestore(app);
 const $=id=>document.getElementById(id), N=s=>s.normalize();
@@ -34,12 +38,13 @@ const K=["ক","খ","গ","ঘ"];
 let all=[],editing=null;
 const bank=makeBank(F,db,"admin");
 function parse(src){
-  const out=[];let subject="",chapter="",q=null,last="";
+  const out=[];let subject="",chapter="",paper=0,q=null,last="";
   for(const line of N(src).split("\n").map(s=>s.trim()).filter(Boolean)){
     let m;
-    if(m=line.match(new RegExp("^"+N("বিষয়")+"\\s*[:ঃ]\\s*(.*)"))){subject=m[1];last=""}
+    if(m=line.match(new RegExp("^"+N("বিষয়")+"\\s*[:ঃ]\\s*(.*)"))){subject=m[1];paper=0;last=""}
     else if(m=line.match(new RegExp("^"+N("অধ্যায়")+"\\s*[:ঃ]\\s*(.*)"))){chapter=m[1];last=""}
-    else if(m=line.match(/^প্রশ্ন\s*[:ঃ]\s*(.*)/)){q={subject,chapter,q:m[1],options:[],answer:-1,explanation:""};out.push(q);last="q"}
+    else if(m=line.match(/^পত্র\s*[:ঃ]\s*(.*)/)){paper=/[১1]/.test(m[1])?1:/[২2]/.test(m[1])?2:0;if(!paper)throw new Error("পত্র ১ম বা ২য় লিখুন: "+line);last=""}
+    else if(m=line.match(/^প্রশ্ন\s*[:ঃ]\s*(.*)/)){q={subject,chapter,q:m[1],options:[],answer:-1,explanation:"",...(paper?{paper}:{})};out.push(q);last="q"}
     else if(q&&(m=line.match(/^([কখগঘ])\s*[).।]\s*(.*)/))){q.options[K.indexOf(m[1])]=m[2];last=""}
     else if(q&&(m=line.match(/^উত্তর\s*[:ঃ]\s*([কখগঘ])/))){q.answer=K.indexOf(m[1]);last=""}
     else if(q&&(m=line.match(/^ব্যাখ্যা\s*[:ঃ]\s*(.*)/))){q.explanation=m[1];last="explanation"}
@@ -51,7 +56,7 @@ function parse(src){
   const bad=out.find(x=>!S.includes(x.subject));if(bad)throw new Error("অচেনা বিষয়: "+bad.subject);
   return out;
 }
-const toText=x=>`বিষয়: ${x.subject}\nঅধ্যায়: ${x.chapter}\nপ্রশ্ন: ${x.q}\n${x.options.map((o,i)=>K[i]+") "+o).join("\n")}\nউত্তর: ${K[x.answer]}\nব্যাখ্যা: ${x.explanation}`;
+const toText=x=>`বিষয়: ${x.subject}\n${x.paper?"পত্র: "+(x.paper===1?"১ম":"২য়")+"\n":""}অধ্যায়: ${x.chapter}\nপ্রশ্ন: ${x.q}\n${x.options.map((o,i)=>K[i]+") "+o).join("\n")}\nউত্তর: ${K[x.answer]}\nব্যাখ্যা: ${x.explanation}`;
 /* ডুপ্লিকেট: একই বিষয়, প্রশ্ন ও চারটি অপশন (অপশনের ক্রম যা-ই হোক) */
 const clean=t=>String(t).normalize("NFC").replace(/[\s\u200b-\u200d]+/g,"").replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[।?.!:ঃ,]+$/,"");
 const keyOf=x=>JSON.stringify([clean(x.subject),clean(x.q),x.options.map(clean).sort()]);
@@ -59,19 +64,57 @@ function show(){
   $("list").replaceChildren(...all.filter(x=>x.q.includes($("find").value)).map(x=>{
     const c=document.createElement("div");c.className="card";c.textContent=x.subject+" / "+x.chapter+"\n"+x.q;
     const e=document.createElement("button");e.textContent="সম্পাদনা";
-    e.onclick=()=>{editing=x.id;$("text").value=toText(x);$("save").textContent="পরিবর্তন সেভ করুন";scrollTo(0,0)};
+    e.onclick=()=>{editing=x.id;$("text").value=toText(x);fill(x);$("save").textContent="পরিবর্তন সেভ করুন";scrollTo(0,0)};
     const d=document.createElement("button");d.textContent="মুছুন";
     d.onclick=async()=>{if(!confirm("প্রশ্নটি মুছবেন?"))return;try{const b=F.writeBatch(db);b.delete(F.doc(db,"questions",x.id));b.set(F.doc(db,"deleted",x.id),{at:F.serverTimestamp()});await b.commit();await load()}catch(err){$("msg").textContent="মোছা যায়নি: "+err.code}};
     c.append(e,d);return c}));
 }
-async function load(){all=await bank.get(null,true);show()}
+/* সিলেবাস ড্রপডাউন */
+const opt=(sel,first,items)=>{sel.replaceChildren(new Option(first,""),...items.map(([t,v])=>new Option(t,v)));sel.hidden=!items.length};
+const chLabel=c=>"২য় পত্র, অধ্যায় "+c.no+": "+c.name, chItems=()=>SYL.map(c=>[chLabel(c),c.id]);
+const picked=()=>{const c=SYL.find(x=>x.id===$("sch").value),t=c?.topics.find(x=>x.id===$("stp").value);return{c,t,s:t?.subs.find(x=>x.id===$("ssb").value)}};
+function fill(x={}){
+  opt($("sch"),"সিলেবাস ছাড়া (বিষয় ও অধ্যায় নিজে লিখব)",chItems());$("sch").value=x.chId||"";
+  opt($("stp"),"টপিক (ঐচ্ছিক)",(picked().c?.topics||[]).map(t=>[t.name,t.id]));$("stp").value=x.topic||"";
+  opt($("ssb"),"সাব-টপিক (ঐচ্ছিক)",(picked().t?.subs||[]).map(t=>[t.name,t.id]));$("ssb").value=x.sub||"";
+}
+$("sch").onchange=()=>fill({chId:$("sch").value});
+$("stp").onchange=()=>fill({chId:$("sch").value,topic:$("stp").value});
+fill();
+const tags=()=>{const {c,t,s}=picked();return c?{subject:c.subject,chapter:c.name,paper:c.paper,chId:c.id,...(t?{topic:t.id}:{}),...(s?{sub:s.id}:{})}:{}};
+/* পুরোনো অধ্যায়ের নাম সিলেবাসের সাথে মেলানো: সব বেছে একবারে সেভ */
+const choice=new Map(), flat=t=>N(t).replace(/[\s:ঃ।.\-]+/g,"");
+function papers(){
+  const g=new Map();
+  all.filter(x=>!x.chId&&x.paper!==1&&N(x.subject)===SYL[0].subject).forEach(x=>g.set(x.chapter,[...(g.get(x.chapter)||[]),x]));
+  const rows=[...g].sort().map(([name,list])=>{
+    const c=document.createElement("div"),s=document.createElement("select");c.className="card";c.textContent=name+" ("+list.length+"টি)";
+    opt(s,"এখন থাক",[...chItems(),["১ম পত্রের অধ্যায় (তালিকা পরে)","p1"]]);s.hidden=false;
+    s.value=choice.get(name)??SYL.find(y=>flat(y.name)===flat(name))?.id??"";
+    choice.set(name,s.value);s.onchange=()=>choice.set(name,s.value);c.append(s);return c});
+  const b=document.createElement("button");b.className="main";b.textContent="বাছাই করা সব সেভ করুন";
+  b.onclick=async()=>{
+    const todo=[...g].flatMap(([name,list])=>{
+      const v=choice.get(name),c=SYL.find(y=>y.id===v),data=c?{chapter:c.name,chId:c.id,paper:c.paper}:v==="p1"?{paper:1}:null;
+      return data?list.map(x=>[x.id,data]):[]});
+    if(!todo.length||!confirm(todo.length+"টি প্রশ্ন আপডেট হবে। ব্যাকআপ নেওয়া আছে তো?"))return;
+    b.disabled=true;let done=0;
+    try{
+      for(;done<todo.length;){const w=F.writeBatch(db),part=todo.slice(done,done+400);part.forEach(([id,d])=>w.update(F.doc(db,"questions",id),{...d,at:F.serverTimestamp()}));await w.commit();done+=part.length}
+      alert(done+"টি প্রশ্ন আপডেট হয়েছে।");
+    }catch(err){alert(done+"টি হয়েছে, এরপর আটকে গেছে: "+err.code)}
+    await load();
+  };
+  $("papers").replaceChildren(...(rows.length?[...rows,b]:["জীববিজ্ঞানের সব অধ্যায় মেলানো আছে।"]));
+}
+async function load(){all=await bank.get(null,true);show();papers()}
 $("find").oninput=show;
 async function reports(){
   const s=await F.getDocs(F.collection(db,"reports"));
   $("reports").replaceChildren(...(s.empty?["কোনো রিপোর্ট নেই।"]:s.docs.map(r=>{
     const x=r.data(),c=document.createElement("div");c.className="card";c.textContent=x.q+"\nসমস্যা: "+x.why+"\n— "+x.by;
     const e=document.createElement("button");e.textContent="প্রশ্নটি সম্পাদনা";
-    e.onclick=()=>{const q=all.find(a=>a.id===x.qid);if(!q)return alert("প্রশ্নটি আর নেই।");editing=q.id;$("text").value=toText(q);$("save").textContent="পরিবর্তন সেভ করুন";scrollTo(0,0)};
+    e.onclick=()=>{const q=all.find(a=>a.id===x.qid);if(!q)return alert("প্রশ্নটি আর নেই।");editing=q.id;$("text").value=toText(q);fill(q);$("save").textContent="পরিবর্তন সেভ করুন";scrollTo(0,0)};
     const d=document.createElement("button");d.textContent="সমাধান হয়েছে";
     d.onclick=async()=>{try{await F.deleteDoc(r.ref);await reports()}catch(err){alert(err.code)}};
     c.append(e,d);return c})));
@@ -79,7 +122,8 @@ async function reports(){
 $("save").onclick=async()=>{
   $("save").disabled=true;
   try{
-    const qs=parse($("text").value);
+    const t=tags(),head=t.chId?`বিষয়: ${t.subject}\nঅধ্যায়: ${t.chapter}\n`:"";
+    const qs=parse(head+$("text").value).map(x=>({...x,...t}));
     if(!qs.length)throw new Error("কোনো প্রশ্ন পাওয়া যায়নি।");
     if(editing&&qs.length!==1)throw new Error("সম্পাদনার সময় একটি প্রশ্নই রাখুন।");
     if(qs.length>400)throw new Error("একবারে সর্বোচ্চ ৪০০টি প্রশ্ন দিন।");

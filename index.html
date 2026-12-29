@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.json?v=2">
 <link rel="icon" href="icon-192.png?v=2">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <header><h1><img class="nv" src="icon-192.png" alt="">পড়ার টেবিল</h1><nav><button id="t-home"><img class="nv" src="ic-home.png" alt="">হোম</button><button id="t-wrong"><img class="nv" src="ic-wrong.png" alt="">ভুল</button><button id="t-me"><img class="nv" src="ic-profile.png" alt="">প্রোফাইল</button></nav></header>
@@ -27,6 +27,7 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChang
 import { makeBank } from "./bank.js";
 import { firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js";
 import FORMULAS from "./formulas.js";
+import { SYL } from "./syllabus.js";
 const app=initializeApp(firebaseConfig), db=F.getFirestore(app), auth=getAuth(app);
 const $=id=>document.getElementById(id), v=$("v");
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
@@ -766,19 +767,30 @@ function model(){
   const sum=()=>total.textContent="মোট প্রশ্ন: "+bn(subs.reduce((t,x)=>t+(+x[2].value||0),0));
   const fill=c=>{subs.forEach(([n,,i])=>i.value=Object.entries(c.n).find(([k])=>k.normalize()===n)?.[1]||0);min.value=c.min;neg.value=c.neg;sum()};
   subs.forEach(x=>x[2].oninput=sum);
+  const picks={};
+  const rows=subs.map(([n,label])=>{
+    const d=el("details",null,"card pickbox"),body=el("div");
+    add(d,el("summary","অধ্যায় বাছুন"),body);
+    d.ontoggle=async()=>{
+      if(!d.open||picks[n])return;
+      body.replaceChildren(el("p","লোড হচ্ছে…"));
+      try{const all=await bank.get(n);picks[n]=picker(n,all);body.replaceChildren(picks[n].el)}
+      catch(e){body.replaceChildren(el("p","লোড করা যায়নি। বন্ধ করে আবার খুলুন।"))}
+    };
+    return add(el("div"),label,d)});
   const b=btn("পরীক্ষা শুরু করুন",async()=>{
     const want=subs.map(([n,,i])=>[n,Math.min(200,Math.floor(+i.value)||0)]).filter(x=>x[1]>0), all=want.reduce((t,x)=>t+x[1],0);
     if(!all||!(+min.value>0)||!(+neg.value>=0))return alert("প্রশ্নসংখ্যা, সময় ও নেগেটিভ মার্ক ঠিকভাবে দিন।");
     P.model={n:Object.fromEntries(want),min:+min.value,neg:+neg.value};store();if(user)F.setDoc(F.doc(db,"users",user.uid),P).catch(e=>console.warn(e));
     b.disabled=true;
     try{
-      const list=(await Promise.all(want.map(async([n,c])=>chooseQuestions(await bank.get(n),c)))).flat();
+      const list=(await Promise.all(want.map(async([n,c])=>chooseQuestions(picks[n]?.chosen()?picks[n].list():await bank.get(n),c)))).flat();
       if(!list.length)alert("এখনো প্রশ্ন নেই।");
       else if(list.length===all||confirm("প্রশ্ন আছে মাত্র "+bn(list.length)+"টি। সময় আনুপাতিক হারে কমবে। শুরু করবেন?"))run(list,true,P.model.neg,Math.round(P.model.min*60*list.length/all));
     }catch(e){alert("লোড করা যায়নি: "+e.code)}
     b.disabled=false},"main");
   const presets=add(el("div",null,"bar"),...Object.entries(PRESETS).map(([t,c])=>btn(t,()=>fill(c))));
-  v.replaceChildren(el("h2","মডেল টেস্ট"),presets,...subs.map(x=>x[1]),ml,nl,total,b);fill(cfg);
+  v.replaceChildren(el("h2","মডেল টেস্ট"),presets,...rows,ml,nl,total,b);fill(cfg);
 }
 /* প্রশ্ন বাছাই: না-দেখা → স্কিপ → ভুল → সঠিক। P.seen: id → 0 স্কিপ, 1 ভুল, 2 সঠিক; শেষে দেখাটা তালিকার শেষে থাকে */
 const seenMap=()=>{try{return JSON.parse(P.seen||"{}")}catch(e){return{}}};
@@ -793,6 +805,41 @@ const ansMap=()=>{try{return JSON.parse(P.ans||"{}")}catch(e){return{}}};
 function answered(subject,ids){const m=ansMap(),set=new Set(m[subject]),n=set.size;ids.forEach(id=>set.add(id));if(set.size===n)return;m[subject]=[...set];P.ans=JSON.stringify(m);store()}
 let syncLater;
 const sync=()=>{clearTimeout(syncLater);syncLater=setTimeout(()=>{if(user)F.setDoc(F.doc(db,"users",user.uid),P).catch(e=>console.warn(e))},5000)};
+/* পত্র ও অধ্যায় বাছাই: কিছু না বাছলে দেখানো সব অধ্যায় */
+const PAPERED=SUBJECTS.slice(0,6).map(x=>x[0].normalize()), PAPER={1:"১ম পত্র",2:"২য় পত্র",0:"পত্র ঠিক করা হয়নি"};
+function picker(name,all){
+  const box=el("div"),list=el("div"),done=new Set(ansMap()[name]),sel=new Set(),has=PAPERED.includes(name.normalize());
+  const key=q=>(q.paper||0)+"|"+q.chapter;
+  let paper=has?null:0;
+  const inPaper=()=>paper===null?[]:paper===1||paper===2?all.filter(q=>q.paper===paper):all;
+  function draw(){
+    const groups=new Map();
+    inPaper().forEach(q=>{const k=key(q),y=SYL.find(x=>x.id===q.chId),g=groups.get(k)||{p:q.paper||0,id:q.chId||"~",c:y?"অধ্যায় "+y.no+": "+y.name:q.chapter,t:0,d:0};g.t++;if(done.has(q.id))g.d++;groups.set(k,g)});
+    const rows=[...groups].sort(([,a],[,b])=>(a.p||3)-(b.p||3)||a.id.localeCompare(b.id)||a.c.localeCompare(b.c,"bn",{numeric:true}));
+    let last;
+    const items=rows.flatMap(([k,g])=>{
+      const c=el("input");c.type="checkbox";c.checked=sel.has(k);c.onchange=()=>c.checked?sel.add(k):sel.delete(k);
+      const m=el("span",null,"meter"),u=el("u");u.style.width=g.d*100/g.t+"%";m.append(u);
+      const row=add(el("label",null,"chap"),c,add(el("span",null,"grow"),el("span",g.c),el("small",bn(g.d)+" / "+bn(g.t)+"টি হয়েছে"),m));
+      const head=has&&paper===3&&last!==g.p?[el("h3",PAPER[g.p])]:[];last=g.p;return [...head,row]});
+    const every=on=>()=>{rows.forEach(([k])=>on?sel.add(k):sel.delete(k));draw()};
+    list.replaceChildren(...(paper===null?[]:rows.length?[add(el("div",null,"filters"),btn("সব বাছাই",every(true),"mini"),btn("সব বাদ",every(false),"mini")),...items,el("small","কিছু না বাছলে উপরের সব অধ্যায় থেকে প্রশ্ন আসবে।","muted")]:[el("p","এখানে এখনো প্রশ্ন নেই।")]));
+  }
+  if(has){
+    const tabs=add(el("div",null,"filters"),...[[1,"১ম পত্র"],[2,"২য় পত্র"],[3,"দুই পত্র"]].map(([p,t])=>{
+      const b=btn(t,()=>{
+        paper=p===3?3:p;sel.clear();
+        [...tabs.children].forEach(x=>x.setAttribute("aria-pressed",x===b));
+        if(p===3)all.forEach(q=>sel.add(key(q)));
+        draw();
+      },"mini");b.setAttribute("aria-pressed","false");return b}));
+    box.append(tabs);
+  }
+  box.append(list);draw();
+  /* paper 3 = দুই পত্র (পত্রহীন পুরোনো প্রশ্নসহ) */
+  const shownList=()=>paper===3?all:inPaper();
+  return {el:box,chosen:()=>paper!==null,list:()=>{const l=shownList(),x=l.filter(q=>sel.has(key(q)));return x.length?x:l}};
+}
 function setup(name){return async function screen(){
   v.replaceChildren(el("p","লোড হচ্ছে…"));
   try{
@@ -801,11 +848,15 @@ function setup(name){return async function screen(){
     if(!all.length)return v.replaceChildren(el("p","“"+name+"” বিষয়ে এখনো প্রশ্ন নেই।"));
     const m=seenMap(),before=P.ans;answered(name,all.filter(q=>m[q.id]>0||P.wrong.includes(q.id)).map(q=>q.id));if(P.ans!==before)sync();
     const pick=items=>{const s=el("select");items.forEach(([t,x])=>s.add(new Option(t,x)));return s};
-    const ch=pick([["সব অধ্যায়",""],...[...new Set(all.map(q=>q.chapter))].map(x=>[x,x])]);
+    const chapters=picker(name,all);
     const num=pick([10,25,50,100].map(x=>[bn(x)+"টি প্রশ্ন",x]));
     const mode=pick([["অনুশীলন: সাথে সাথে উত্তর",""],["পরীক্ষা: শেষে ফলাফল","1"]]);
     const neg=pick([["নেগেটিভ মার্ক নেই",0],["ভুলে ০.২৫ কাটা",.25],["ভুলে ০.৫ কাটা",.5]]);
-    v.replaceChildren(el("h2",name),ch,num,mode,neg,btn("শুরু করুন",()=>run(chooseQuestions(all.filter(q=>!ch.value||q.chapter===ch.value),+num.value),!!mode.value,+neg.value),"main"));
+    v.replaceChildren(el("h2",name),chapters.el,num,mode,neg,btn("শুরু করুন",()=>{
+      if(!chapters.chosen())return alert("আগে পত্র বাছাই করুন।");
+      const list=chapters.list();
+      if(!list.length)return alert("এই পত্রে এখনো প্রশ্ন নেই।");
+      run(chooseQuestions(list,+num.value),!!mode.value,+neg.value)},"main"));
   }catch(e){v.replaceChildren(el("p","লোড করা যায়নি: "+(e.code||e.message)))}
 }}
 function run(list,exam,neg,secs){
