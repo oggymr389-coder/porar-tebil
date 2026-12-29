@@ -27,7 +27,7 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChang
 import { makeBank } from "./bank.js";
 import { firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js";
 import FORMULAS from "./formulas.js";
-import { SYL } from "./syllabus.js";
+import { SYL, merge } from "./syllabus.js";
 const app=initializeApp(firebaseConfig), db=F.getFirestore(app), auth=getAuth(app);
 const $=id=>document.getElementById(id), v=$("v");
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
@@ -49,6 +49,7 @@ function play(...notes){
 const ico=(n,c)=>{const i=el("img",null,c||"ic");i.src="ic-"+n+".png";i.alt="";return i};
 const FILES=["physics","chemistry","math","biology","bangla","english","ict","gk"];
 const col=()=>F.collection(db,"questions");
+const sylReady=F.getDoc(F.doc(db,"syllabus","custom")).then(d=>merge(d.data()?.items||[])).catch(e=>console.warn(e));
 const bank=makeBank(F,db,"app"),counts={};
 /* গণনা ১০ মিনিট মনে রাখা হয় */
 const countOf=async name=>{const c=counts[name];if(c&&Date.now()-c[1]<6e5)return c[0];const n=(await F.getCountFromServer(F.query(col(),F.where("subject","==",name)))).data().count;counts[name]=[n,Date.now()];return n};
@@ -774,7 +775,7 @@ function model(){
     d.ontoggle=async()=>{
       if(!d.open||picks[n])return;
       body.replaceChildren(el("p","লোড হচ্ছে…"));
-      try{const all=await bank.get(n);picks[n]=picker(n,all);body.replaceChildren(picks[n].el)}
+      try{await sylReady;const all=await bank.get(n);picks[n]=picker(n,all);body.replaceChildren(picks[n].el)}
       catch(e){body.replaceChildren(el("p","লোড করা যায়নি। বন্ধ করে আবার খুলুন।"))}
     };
     return add(el("div"),label,d)});
@@ -864,7 +865,7 @@ function picker(name,all){
 function setup(name){return async function screen(){
   v.replaceChildren(el("p","লোড হচ্ছে…"));
   try{
-    const all=await bank.get(name);
+    await sylReady;const all=await bank.get(name);
     if(stack[stack.length-1]!==screen)return;
     if(!all.length)return v.replaceChildren(el("p","“"+name+"” বিষয়ে এখনো প্রশ্ন নেই।"));
     const m=seenMap(),before=P.ans;answered(name,all.filter(q=>m[q.id]>0||P.wrong.includes(q.id)).map(q=>q.id));if(P.ans!==before)sync();

@@ -419,8 +419,20 @@ const TEXT=`
 5 টেলিস্কোপ
 `;
 export const SYL=[];
+const bn=t=>String(t).replace(/\d/g,d=>"০১২৩৪৫৬৭৮৯"[d]);
+// অধ্যায়ের লাইন: @কোড|নাম অথবা @কোড|নাম|বিষয়|পত্র (অন্য বিষয়ের জন্য; পত্র না থাকলে 0)
 for(const line of TEXT.normalize().trim().split("\n")){
-  if(line[0]==="@"){const [id,name]=line.slice(1).split("|");SYL.push({id,name,subject:(id.startsWith("phy")?"পদার্থবিজ্ঞান":"জীববিজ্ঞান").normalize(),paper:+id[3],no:id.slice(5).replace("-",".").replace(/^0/,"").replace(/\d/g,d=>"০১২৩৪৫৬৭৮৯"[d]),topics:[]});continue}
+  if(line[0]==="@"){const [id,name,sub,p]=line.slice(1).split("|");SYL.push({id,name,subject:(sub||(id.startsWith("phy")?"পদার্থবিজ্ঞান":"জীববিজ্ঞান")).normalize(),paper:p===undefined?+id[3]:+p,no:bn(id.slice(id.indexOf("-")+1).replace("-",".").replace(/^0/,"")),topics:[]});continue}
   const [code,...w]=line.split(" "),ch=SYL.at(-1),[t,s]=code.split("."),item={id:ch.id+"-"+code,name:w.join(" "),subs:[]};
   if(s)ch.topics.find(x=>x.id===ch.id+"-"+t).subs.push(item);else ch.topics.push(item);
+}
+// অ্যাডমিন থেকে যোগ করা অংশ (Firestore: syllabus/custom) এখানে মেশে
+export function merge(items){
+  for(const {id,name,parent,subject,paper} of items){
+    const topics=SYL.flatMap(c=>c.topics);
+    if(SYL.some(c=>c.id===id)||topics.some(t=>t.id===id||t.subs.some(x=>x.id===id)))continue;
+    if(!parent){SYL.push({id,name,subject,paper,no:bn(SYL.filter(c=>c.subject===subject&&c.paper===paper).length+1),topics:[],custom:true});continue}
+    const c=SYL.find(x=>x.id===parent),t=topics.find(x=>x.id===parent);
+    if(c)c.topics.push({id,name,subs:[],custom:true});else t?.subs.push({id,name,subs:[],custom:true});
+  }
 }
