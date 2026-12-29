@@ -13,17 +13,31 @@
 <h1>প্রশ্নব্যাঙ্ক</h1>
 <button id="login" class="main">Google দিয়ে লগইন</button>
 <div id="area" hidden>
+<div class="filters" id="tabs"><button data-t="add">যোগ করুন</button><button data-t="all">সব প্রশ্ন</button><button data-t="rep">রিপোর্ট</button><button data-t="tool">টুলস</button></div>
+<section data-p="add">
 <p class="muted">প্রতিটি প্রশ্নের মাঝে ফাঁকা লাইন রাখতে পারেন। বিষয় ও অধ্যায় না লিখলে আগেরটাই ধরা হবে।</p>
 <select id="sch"></select><select id="stp" hidden></select><select id="ssb" hidden></select>
 <textarea id="text" rows="12" placeholder="বিষয়: …&#10;পত্র: ১ম&#10;অধ্যায়: …&#10;প্রশ্ন: …&#10;ক) …&#10;খ) …&#10;গ) …&#10;ঘ) …&#10;উত্তর: খ&#10;ব্যাখ্যা: …"></textarea>
 <button id="save" class="main">সেভ করুন</button>
 <p id="msg" style="white-space:pre-line"></p>
+</section>
+<section data-p="all" hidden>
+<select id="fsub"></select><select id="fch"></select>
+<input id="find" placeholder="প্রশ্ন খুঁজুন">
+<p id="count" class="muted"></p>
+<div id="list"></div>
+</section>
+<section data-p="rep" hidden><div id="reports"></div></section>
+<section data-p="tool" hidden>
+<h2>ব্যাকআপ</h2>
+<button id="backup">সব প্রশ্নের ব্যাকআপ নামান</button>
 <h2>পুরোনো অধ্যায় মেলান</h2>
 <div id="papers"></div>
-<h2>ভুলের রিপোর্ট</h2>
-<div id="reports"></div>
-<input id="find" placeholder="প্রশ্ন খুঁজুন">
-<div id="list"></div>
+<h2>প্রশ্ন মুছে ফেলা</h2>
+<p class="muted">মোছার আগে ব্যাকআপ ফাইল নামবে। ব্যাকআপ থেকে ফেরানোর বাটন এখনো নেই।</p>
+<select id="wsub"></select>
+<button id="wipe" class="danger">এই বিষয়ের সব প্রশ্ন মুছুন</button>
+</section>
 </div>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -61,14 +75,57 @@ const toText=x=>`বিষয়: ${x.subject}\n${x.paper?"পত্র: "+(x.pa
 const clean=t=>String(t).normalize("NFC").replace(/[\s\u200b-\u200d]+/g,"").replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[।?.!:ঃ,]+$/,"");
 const keyOf=x=>JSON.stringify([clean(x.subject),clean(x.q),x.options.map(clean).sort()]);
 function show(){
-  $("list").replaceChildren(...all.filter(x=>x.q.includes($("find").value)).map(x=>{
+  const su=$("fsub").value,ch=$("fch").value;
+  const found=all.filter(x=>(!su||x.subject===su)&&(!ch||x.chapter===ch)&&x.q.includes($("find").value));
+  $("count").textContent=found.length+"টি প্রশ্ন"+(found.length>50?" (প্রথম ৫০টি দেখানো হচ্ছে)":"");
+  $("list").replaceChildren(...found.slice(0,50).map(x=>{
     const c=document.createElement("div");c.className="card";c.textContent=x.subject+" / "+x.chapter+"\n"+x.q;
     const e=document.createElement("button");e.textContent="সম্পাদনা";
-    e.onclick=()=>{editing=x.id;$("text").value=toText(x);fill(x);$("save").textContent="পরিবর্তন সেভ করুন";scrollTo(0,0)};
+    e.onclick=()=>{editing=x.id;$("text").value=toText(x);fill(x);$("save").textContent="পরিবর্তন সেভ করুন";tab("add")};
     const d=document.createElement("button");d.textContent="মুছুন";
     d.onclick=async()=>{if(!confirm("প্রশ্নটি মুছবেন?"))return;try{const b=F.writeBatch(db);b.delete(F.doc(db,"questions",x.id));b.set(F.doc(db,"deleted",x.id),{at:F.serverTimestamp()});await b.commit();await load()}catch(err){$("msg").textContent="মোছা যায়নি: "+err.code}};
     c.append(e,d);return c}));
 }
+/* ট্যাব, ফিল্টার, ব্যাকআপ, মোছা */
+function tab(t){
+  document.querySelectorAll("[data-p]").forEach(x=>x.hidden=x.dataset.p!==t);
+  document.querySelectorAll("#tabs button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.t===t));
+  scrollTo(0,0);
+}
+$("tabs").onclick=e=>{if(e.target.dataset.t)tab(e.target.dataset.t)};
+tab("add");
+const uniq=a=>[...new Set(a)].sort();
+function filters(){
+  const keep=(id,first,list)=>{const s=$(id),v=s.value;s.replaceChildren(new Option(first,""),...list.map(x=>new Option(x,x)));s.value=list.includes(v)?v:""};
+  const subs=uniq(all.map(x=>x.subject));
+  keep("fsub","সব বিষয়",subs);keep("wsub","বিষয় বাছুন",subs);
+  keep("fch","সব অধ্যায়",uniq(all.filter(x=>!$("fsub").value||x.subject===$("fsub").value).map(x=>x.chapter)));
+}
+$("fsub").onchange=()=>{filters();show()};$("fch").onchange=show;
+async function backup(){
+  const s=await F.getDocsFromServer(F.collection(db,"questions")),list=s.docs.map(d=>({id:d.id,...d.data()}));
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(list,null,1)],{type:"application/json"}));
+  a.download="questions-backup-"+Date.now()+".json";a.click();
+  return list;
+}
+$("backup").onclick=()=>backup().catch(e=>alert("ব্যাকআপ হয়নি: "+e.code));
+$("wipe").onclick=async()=>{
+  const subject=$("wsub").value;
+  if(!subject)return alert("আগে বিষয় বাছুন।");
+  $("wipe").disabled=true;let done=0;
+  try{
+    const list=(await backup()).filter(x=>x.subject===subject);
+    if(prompt("ব্যাকআপ ফাইল নেমেছে কি না দেখুন।\n"+subject+": "+list.length+"টি প্রশ্ন স্থায়ীভাবে মুছবে। নিশ্চিত হলে "+list.length+" লিখুন (ইংরেজি সংখ্যায়)।")===String(list.length)){
+      while(done<list.length){
+        const w=F.writeBatch(db),part=list.slice(done,done+200);
+        part.forEach(x=>{w.delete(F.doc(db,"questions",x.id));w.set(F.doc(db,"deleted",x.id),{at:F.serverTimestamp()})});
+        await w.commit();done+=part.length;
+      }
+      alert(done+"টি প্রশ্ন মোছা হয়েছে।");await load();
+    }
+  }catch(e){alert(done+"টি মোছা হয়েছে, এরপর আটকে গেছে: "+(e.code||e.message));await load()}
+  $("wipe").disabled=false;
+};
 /* সিলেবাস ড্রপডাউন */
 const opt=(sel,first,items)=>{sel.replaceChildren(new Option(first,""),...items.map(([t,v])=>new Option(t,v)));sel.hidden=!items.length};
 const chLabel=c=>"২য় পত্র, অধ্যায় "+c.no+": "+c.name, chItems=()=>SYL.map(c=>[chLabel(c),c.id]);
@@ -107,14 +164,14 @@ function papers(){
   };
   $("papers").replaceChildren(...(rows.length?[...rows,b]:["জীববিজ্ঞানের সব অধ্যায় মেলানো আছে।"]));
 }
-async function load(){all=await bank.get(null,true);show();papers()}
+async function load(){all=await bank.get(null,true);filters();show();papers()}
 $("find").oninput=show;
 async function reports(){
   const s=await F.getDocs(F.collection(db,"reports"));
   $("reports").replaceChildren(...(s.empty?["কোনো রিপোর্ট নেই।"]:s.docs.map(r=>{
     const x=r.data(),c=document.createElement("div");c.className="card";c.textContent=x.q+"\nসমস্যা: "+x.why+"\n— "+x.by;
     const e=document.createElement("button");e.textContent="প্রশ্নটি সম্পাদনা";
-    e.onclick=()=>{const q=all.find(a=>a.id===x.qid);if(!q)return alert("প্রশ্নটি আর নেই।");editing=q.id;$("text").value=toText(q);fill(q);$("save").textContent="পরিবর্তন সেভ করুন";scrollTo(0,0)};
+    e.onclick=()=>{const q=all.find(a=>a.id===x.qid);if(!q)return alert("প্রশ্নটি আর নেই।");editing=q.id;$("text").value=toText(q);fill(q);$("save").textContent="পরিবর্তন সেভ করুন";tab("add")};
     const d=document.createElement("button");d.textContent="সমাধান হয়েছে";
     d.onclick=async()=>{try{await F.deleteDoc(r.ref);await reports()}catch(err){alert(err.code)}};
     c.append(e,d);return c})));
