@@ -8,6 +8,20 @@
 <link rel="icon" href="icon-192.png?v=2">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="style.css?v=6">
+<style>
+.chrow{display:flex;align-items:center;gap:8px;margin:8px 0}.chrow .chap{flex:1;min-width:0;margin:0}
+button.tbtn{background:#d9822b;border-color:#d9822b;color:#1a1200;font-weight:700;font-size:15px;padding:8px 10px}
+.ask.topics{width:min(460px,94vw);max-height:85vh;padding:12px;text-align:left}
+.ask.topics[open]{display:flex;flex-direction:column;gap:8px}
+.thead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tbody{overflow-y:auto;min-height:0}
+.topics .chap{margin:5px 0;padding:8px 10px}.topics .chap small{flex:none}
+.topics .all{border:2px solid var(--accent);font-weight:700}
+.topics .tp{font-weight:700;border-left:6px solid #d9822b}
+.topics .sb{margin-left:26px;font-size:16px;border-left:4px solid #3b6fe0}
+.topics .empty{opacity:.5;cursor:default}
+.ask.topics>.main{flex:none}
+</style>
 </head>
 <body>
 <header><h1><img class="nv" src="icon-192.png" alt="">পড়ার টেবিল</h1><nav><button id="t-home"><img class="nv" src="ic-home.png" alt="">হোম</button><button id="t-wrong"><img class="nv" src="ic-wrong.png" alt="">ভুল</button><button id="t-me"><img class="nv" src="ic-profile.png" alt="">প্রোফাইল</button></nav></header>
@@ -809,41 +823,69 @@ const sync=()=>{clearTimeout(syncLater);syncLater=setTimeout(()=>{if(user)F.setD
 /* পত্র ও অধ্যায় বাছাই: কিছু না বাছলে দেখানো সব অধ্যায় */
 const PAPERED=SUBJECTS.slice(0,6).map(x=>x[0].normalize()), PAPER={1:"১ম পত্র",2:"২য় পত্র",0:"পত্র ঠিক করা হয়নি"};
 function picker(name,all){
-  const box=el("div"),list=el("div"),done=new Set(ansMap()[name]),sel=new Set(),fine=new Map(),opened=new Set(),has=PAPERED.includes(name.normalize());
+  const box=el("div"),list=el("div"),done=new Set(ansMap()[name]),sel=new Set(),fine=new Map(),has=PAPERED.includes(name.normalize());
   const key=q=>(q.paper||0)+"|"+q.chapter;
   let paper=has?null:0;
   const inPaper=()=>paper===null?[]:paper===1||paper===2?all.filter(q=>q.paper===paper):all;
-  /* টপিক ও সাব-টপিক: কিছু না বাছলে পুরো অধ্যায় */
-  function topicBox(k,g){
-    const count=(f,id)=>g.qs.filter(q=>q[f]===id).length;
-    const topics=(g.y?.topics||[]).filter(t=>count("topic",t.id));
-    if(!topics.length)return [];
-    const picked=fine.get(k)||new Set();
-    const item=(t,f,drop,pad)=>{
-      const c=el("input");c.type="checkbox";c.checked=picked.has(t.id);
-      c.onchange=()=>{
-        if(c.checked){drop.forEach(x=>picked.delete(x));picked.add(t.id);sel.add(k)}else picked.delete(t.id);
-        fine.set(k,picked);draw()};
-      const row=add(el("label",null,"chap"),c,el("span",t.name+" ("+bn(count(f,t.id))+"টি)","grow"));
-      row.style.marginLeft=pad;return row};
-    const d=el("details");d.open=opened.has(k);d.ontoggle=()=>d.open?opened.add(k):opened.delete(k);
-    d.style.marginLeft="24px";
-    add(d,el("summary","টপিক বাছুন"+(picked.size?" ("+bn(picked.size)+"টি বাছা)":"")),...topics.flatMap(t=>[
-      item(t,"topic",t.subs.map(x=>x.id),"0"),
-      ...t.subs.filter(x=>count("sub",x.id)).map(x=>item(x,"sub",[t.id],"24px"))]));
-    return [d];
+  /* টপিক বাছাই পপ-আপে। fine: অধ্যায় → বাদ দেওয়া অংশ; কিছু বাদ না থাকলে পুরো অধ্যায় */
+  const leaf=(q,y)=>{const t=y?.topics.find(t=>t.id===q.topic);return !t?"other":t.subs.some(u=>u.id===q.sub)?q.sub:t.id};
+  function topicsOf(g){
+    const n={};g.qs.forEach(q=>{const l=leaf(q,g.y);n[l]=(n[l]||0)+1});
+    const tree=(g.y?.topics||[]).map(t=>{
+      const kids=t.subs.map(u=>({id:u.id,name:u.name,n:n[u.id]||0}));
+      if(t.subs.length&&n[t.id])kids.push({id:t.id,name:"এই টপিকের অন্যান্য",n:n[t.id]});
+      return {name:t.name,kids,leaves:t.subs.length?kids.filter(x=>x.n):n[t.id]?[{id:t.id,n:n[t.id]}]:[]}});
+    const tagged=tree.some(t=>t.leaves.length);
+    if(n.other)tree.push({name:"অন্যান্য প্রশ্ন",kids:[],leaves:[{id:"other",n:n.other}]});
+    return tagged?tree:[];
   }
-  const wanted=q=>{const k=key(q),f=fine.get(k);return sel.has(k)&&(!f?.size||f.has(q.topic)||f.has(q.sub))};
+  function topicButton(k,g){
+    const tree=topicsOf(g);if(!tree.length)return [];
+    const off=fine.get(k),some=tree.filter(t=>t.leaves.some(x=>!off?.has(x.id))).length;
+    const text=!sel.has(k)?"টপিক":off?.size?bn(some)+"টি টপিক":"সব টপিক";
+    return [btn(text+" ▾",()=>topicSheet(k,g,tree),"mini tbtn")];
+  }
+  function topicSheet(k,g,tree){
+    const every=tree.flatMap(t=>t.leaves.map(x=>x.id)),off=new Set(sel.has(k)?fine.get(k):[]);
+    let changed=false;
+    const d=el("dialog",null,"ask topics"),body=el("div",null,"tbody"),ok=btn("",()=>d.close("ok"),"main");
+    const box=(name,ids,count,cls)=>{
+      const c=el("input");c.type="checkbox";
+      const on=ids.filter(id=>!off.has(id)).length;
+      c.checked=ids.length>0&&on===ids.length;c.indeterminate=on>0&&on<ids.length;c.disabled=!ids.length;
+      c.onchange=()=>{ids.forEach(id=>c.checked?off.delete(id):off.add(id));changed=true;fill()};
+      return add(el("label",null,"chap "+cls+(ids.length?"":" empty")),c,el("span",name,"grow"),el("small",ids.length?bn(count)+"টি":"প্রশ্ন আসছে"));
+    };
+    const sum=l=>l.reduce((t,x)=>t+x.n,0);
+    function fill(){
+      const y=body.scrollTop,leaves=tree.flatMap(t=>t.leaves);
+      body.replaceChildren(box("সব বাছাই",every,sum(leaves),"all"),...tree.flatMap(t=>[
+        box(t.name,t.leaves.map(x=>x.id),sum(t.leaves),"tp"),
+        ...t.kids.map(x=>box(x.name,x.n?[x.id]:[],x.n,"sb"))]));
+      body.scrollTop=y;
+      const picked=sum(leaves.filter(x=>!off.has(x.id)));
+      ok.textContent=picked?"হয়ে গেছে ("+bn(picked)+"টি প্রশ্ন)":"হয়ে গেছে (অধ্যায় বাদ যাবে)";
+    }
+    d.onclose=()=>{
+      d.remove();
+      if(!changed&&d.returnValue!=="ok")return;
+      if(every.every(id=>off.has(id))){sel.delete(k);fine.delete(k)}else{sel.add(k);fine.set(k,off)}
+      draw();
+    };
+    add(d,add(el("div",null,"thead"),el("b",g.c),btn("✕",()=>d.close(),"mini")),body,ok);
+    fill();document.body.append(d);d.showModal();
+  }
+  const wanted=q=>{const k=key(q);return sel.has(k)&&!fine.get(k)?.has(leaf(q,SYL.find(x=>x.id===q.chId)))};
   function draw(){
     const groups=new Map();
     inPaper().forEach(q=>{const k=key(q),y=SYL.find(x=>x.id===q.chId),g=groups.get(k)||{p:q.paper||0,id:"~",c:q.chapter,t:0,d:0,qs:[]};if(y){g.y=y;g.id=y.id;g.c="অধ্যায় "+y.no+": "+y.name}g.qs.push(q);g.t++;if(done.has(q.id))g.d++;groups.set(k,g)});
     const rows=[...groups].sort(([,a],[,b])=>(a.p||3)-(b.p||3)||a.id.localeCompare(b.id)||a.c.localeCompare(b.c,"bn",{numeric:true}));
     let last;
     const items=rows.flatMap(([k,g])=>{
-      const c=el("input");c.type="checkbox";c.checked=sel.has(k);c.onchange=()=>{if(c.checked)sel.add(k);else{sel.delete(k);fine.delete(k);draw()}};
+      const c=el("input");c.type="checkbox";c.checked=sel.has(k);c.onchange=()=>{if(c.checked)sel.add(k);else sel.delete(k);fine.delete(k);draw()};
       const m=el("span",null,"meter"),u=el("u");u.style.width=g.d*100/g.t+"%";m.append(u);
       const row=add(el("label",null,"chap"),c,add(el("span",null,"grow"),el("span",g.c),el("small",bn(g.d)+" / "+bn(g.t)+"টি হয়েছে"),m));
-      const head=has&&paper===3&&last!==g.p?[el("h3",PAPER[g.p])]:[];last=g.p;return [...head,row,...topicBox(k,g)]});
+      const head=has&&paper===3&&last!==g.p?[el("h3",PAPER[g.p])]:[];last=g.p;return [...head,add(el("div",null,"chrow"),row,...topicButton(k,g))]});
     const every=on=>()=>{fine.clear();rows.forEach(([k])=>on?sel.add(k):sel.delete(k));draw()};
     list.replaceChildren(...(paper===null?[]:rows.length?[add(el("div",null,"filters"),btn("সব বাছাই",every(true),"mini"),btn("সব বাদ",every(false),"mini")),...items,el("small","কিছু না বাছলে উপরের সব অধ্যায় থেকে প্রশ্ন আসবে।","muted")]:[el("p","এখানে এখনো প্রশ্ন নেই।")]));
   }
