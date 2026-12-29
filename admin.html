@@ -54,12 +54,12 @@ details.pickbox{border-left:6px solid var(--accent)}details.pickbox:last-of-type
 <h3>ধাপ ১: কোন প্রশ্ন দেখবেন?</h3>
 <select id="tsub"></select>
 <div id="tflt" class="row3"><select id="tpap"><option value="">সব পত্র</option><option value="1">১ম পত্র</option><option value="2">২য় পত্র</option></select><select id="tchf"></select><select id="tstat"><option value="todo">ট্যাগ বাকি</option><option value="done">ট্যাগ হয়েছে</option><option value="">সব প্রশ্ন</option></select></div>
-<label class="muted">প্রস্তাবের ফাইল (থাকলে): <input type="file" id="tfile" accept=".json"></label>
+<details><summary class="muted">Claude-এর দেওয়া ট্যাগ ফাইল থাকলে</summary><input type="file" id="tfile" accept=".json"></details>
 </div>
 <div class="step two">
 <h3>ধাপ ২: প্রশ্নে টিক দিন</h3>
-<input id="tfind" placeholder="প্রশ্ন বা পুরোনো অধ্যায় দিয়ে খুঁজুন">
 <p id="tcount" class="muted"></p>
+<input id="tfind" placeholder="🔎 নির্দিষ্ট প্রশ্ন খুঁজতে চাইলে লিখুন (না লিখলেও চলবে)">
 <button id="tall">দেখানো সব বাছাই / বাদ</button>
 <div id="tlist" style="max-height:45vh;overflow-y:auto"></div>
 </div>
@@ -308,13 +308,15 @@ function filterOpts(){
   $("tchf").hidden=false;$("tchf").value=v==="none"||list.some(c=>c.id===v)?v:"";
 }
 const state=x=>{const {c,t}=find3(x.chId,x.topic,x.sub);return !c?["ch","অধ্যায় বাকি"]:!t?["tp","টপিক বাকি"]:partial(x)?["sb","সাব-টপিক বাকি"]:["ok","✓ হয়েছে"]};
+/* কোড ছাড়া সেভ হওয়া প্রশ্ন অধ্যায়ের নাম দিয়ে মেলানো */
+function sameChapter(x,id){const c=find3(id).c;return !!c&&(!x.paper||x.paper===c.paper)&&flat(x.chapter||"").includes(flat(c.name))}
 function tagList(){
   const su=$("tsub").value,pa=+$("tpap").value,ch=$("tchf").value,st=$("tstat").value,word=N($("tfind").value);
   $("tflt").hidden=!!plan;
   const scope=all.filter(x=>{
     if(plan)return plan.has(x.id);
     const c=find3(x.chId).c,p=c?c.paper:x.paper;
-    return N(x.subject)===su&&(!pa||p===pa)&&(ch==="none"?!c:!ch||x.chId===ch)});
+    return N(x.subject)===su&&(!pa||p===pa||(!c&&!x.paper))&&(ch==="none"?!c:!ch||x.chId===ch||(!c&&sameChapter(x,ch)))});
   const left=scope.filter(partial).length;
   const found=scope.filter(x=>(plan||!st||partial(x)===(st==="todo"))&&N(x.q+" "+x.chapter).includes(word));
   shown=found.slice(0,100);
@@ -324,6 +326,7 @@ function tagList(){
     $("tsave").textContent=sel.size?sel.size+"টি প্রশ্নে ট্যাগ বসান":"আগে প্রশ্নে টিক দিন";
   };
   count();
+  $("tfind").hidden=!scope.length&&!word;$("tall").hidden=!shown.length;
   $("tlist").replaceChildren(...shown.map(x=>{
     const row=document.createElement("label"),c=document.createElement("input"),text=document.createElement("span"),info=document.createElement("small"),badge=document.createElement("b");
     row.className="chap";c.type="checkbox";c.checked=sel.has(x.id);c.onchange=()=>{c.checked?sel.add(x.id):sel.delete(x.id);count()};
