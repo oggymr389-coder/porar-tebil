@@ -33,24 +33,34 @@
 </section>
 <section data-p="rep" hidden><div id="reports"></div></section>
 <section data-p="tool" hidden>
-<h2>ব্যাকআপ</h2>
-<button id="backup">সব প্রশ্নের ব্যাকআপ নামান</button>
-<h2>প্রশ্নে ট্যাগ বসান</h2>
-<p class="muted">শুরু করার আগে ব্যাকআপ নামিয়ে রাখুন। প্রশ্ন মুছবে না, শুধু ট্যাগ বদলাবে।</p>
+<details class="card pickbox" open>
+<summary><b>প্রশ্নে ট্যাগ বসান</b></summary>
+<p class="muted">শুরুর আগে ব্যাকআপ নামিয়ে রাখুন। প্রশ্ন মুছবে না, শুধু ট্যাগ বদলাবে।</p>
+<h3>ধাপ ১: বিষয় বাছুন</h3>
 <select id="tsub"></select>
-<input id="tfind" placeholder="প্রশ্ন বা পুরোনো অধ্যায় দিয়ে খুঁজুন">
 <label class="muted">প্রস্তাবের ফাইল (থাকলে): <input type="file" id="tfile" accept=".json"></label>
+<h3>ধাপ ২: প্রশ্নে টিক দিন</h3>
+<input id="tfind" placeholder="প্রশ্ন বা পুরোনো অধ্যায় দিয়ে খুঁজুন">
 <p id="tcount" class="muted"></p>
 <button id="tall">দেখানো সব বাছাই / বাদ</button>
-<div id="tlist"></div>
-<div id="tpick"><select id="tch"></select><select id="ttp"></select><select id="tsb"></select></div>
+<div id="tlist" style="max-height:45vh;overflow-y:auto"></div>
+<div id="tpick"><h3>ধাপ ৩: অধ্যায় ও টপিক বাছুন</h3><select id="tch"></select><select id="ttp"></select><select id="tsb"></select></div>
 <button id="tsave" class="main">বাছাই করা প্রশ্নে ট্যাগ বসান</button>
-<h2>পুরোনো অধ্যায় মেলান</h2>
+</details>
+<details class="card pickbox">
+<summary><b>ব্যাকআপ</b></summary>
+<button id="backup">সব প্রশ্নের ব্যাকআপ নামান</button>
+</details>
+<details class="card pickbox">
+<summary><b>পুরোনো অধ্যায় মেলান</b></summary>
 <div id="papers"></div>
-<h2>প্রশ্ন মুছে ফেলা</h2>
+</details>
+<details class="card pickbox">
+<summary><b>প্রশ্ন মুছে ফেলা (সাবধান)</b></summary>
 <p class="muted">মোছার আগে ব্যাকআপ ফাইল নামবে। ব্যাকআপ থেকে ফেরানোর বাটন এখনো নেই।</p>
 <select id="wsub"></select>
 <button id="wipe" class="danger">এই বিষয়ের সব প্রশ্ন মুছুন</button>
+</details>
 </section>
 </div>
 <script type="module">
