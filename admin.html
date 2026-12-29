@@ -213,7 +213,7 @@ $("tfile").onchange=async()=>{
     const rows=JSON.parse(await $("tfile").files[0].text()),ids=new Set(all.map(x=>x.id));
     const good=rows.filter(r=>{const f=find3(r.chId,r.topic,r.sub);return ids.has(r.id)&&f.c&&(!r.topic||f.t)&&(!r.sub||f.s)});
     if(!good.length)throw new Error("ফাইলে মেলার মতো কোনো প্রশ্ন নেই।");
-    plan=new Map(good.map(r=>[r.id,r]));sel.clear();$("tpick").hidden=true;$("tfind").value="";tagList();
+    plan=new Map(good.map(r=>[r.id,r]));sel.clear();plan.forEach((r,id)=>sel.add(id));$("tpick").hidden=true;$("tfind").value="";tagList();
     if(rows.length>good.length)alert((rows.length-good.length)+"টি সারি মেলেনি, বাদ গেছে।");
   }catch(e){reset();tagList();alert("ফাইল পড়া যায়নি: "+e.message)}
 };
