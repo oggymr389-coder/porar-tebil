@@ -127,7 +127,7 @@ ${list.length?"ট্যাগ: (নিচের তালিকার একট
 }
 const PROOF=`এই MCQ-গুলো প্রুফরিড করো। আগে প্রতিটি নিজে সমাধান করো। দেখো: সঠিক উত্তর অপশনে আছে কি না, একটাই সঠিক কি না, চিহ্নিত উত্তর, ব্যাখ্যা, বানান ও ট্যাগ ঠিক কি না। প্রথমে ঠিক করা সব প্রশ্ন একই ফরম্যাটে একটি কোড বক্সে দাও ("ট্যাগ" লাইন রাখবে), তারপর বাইরে লেখো কী বদলালে ও কোনগুলোতে সন্দেহ আছে।`;
 const copy=async(id,text)=>{const b=$(id),old=b.textContent;try{await navigator.clipboard.writeText(text);b.textContent="✅ কপি হয়েছে"}catch(e){$("text").value=text;b.textContent="নিচের ঘর থেকে কপি করুন"}setTimeout(()=>b.textContent=old,2500)};
-$("cprompt").onclick=()=>copy("cprompt",prompt1());
+$("cprompt").onclick=()=>$("ssubj").value?copy("cprompt",prompt1()):alert("আগে উপরের ঘরে বিষয় ও পত্র বাছুন, তাহলে প্রম্পটে ট্যাগের তালিকা যাবে।");
 $("ccheck").onclick=()=>copy("ccheck",PROOF);
 function parse(src){
   const out=[];let subject="",chapter="",paper=0,q=null,last="";
