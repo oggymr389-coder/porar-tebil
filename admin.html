@@ -419,5 +419,16 @@ onAuthStateChanged(auth,u=>{
   $("login").hidden=!!u;$("area").hidden=!u;if(u){load().catch(e=>$("msg").textContent="তালিকা আনা যায়নি: "+e.code);reports().catch(e=>$("reports").textContent="রিপোর্ট আনা যায়নি: "+e.code)}
 });
 </script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+/* $...$ লেখা সূত্র সুন্দর করে দেখানো; লাইব্রেরি না এলে লেখা আগের মতোই থাকে */
+if(window.renderMathInElement){
+  const watch={childList:true,subtree:true,characterData:true};
+  const draw=()=>{mo.disconnect();renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:false},{left:"$",right:"$",display:false}],throwOnError:false,strict:"ignore"});mo.observe(document.body,watch)};
+  const mo=new MutationObserver(draw);draw();
+}
+</script>
 </body>
 </html>
