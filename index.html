@@ -827,19 +827,24 @@ async function gstPage(){
     gstSub=name;
     [...tabs.children].forEach(b=>b.setAttribute("aria-pressed",b.textContent===name));
     const {years,rows}=data[name];
-    list.replaceChildren(el("p",bn(years.length)+"টি সেশনের প্রশ্ন থেকে হিসাব। অধ্যায়ে চাপলে অনুশীলন শুরু হবে।","muted"),...[3,2,1].flatMap(level=>{
+    list.replaceChildren(el("p",bn(years.length)+"টি সেশনের প্রশ্ন থেকে হিসাব। অধ্যায়ে চাপলে টপিকগুলো দেখা যাবে।","muted"),...[3,2,1].flatMap(level=>{
       const group=rows.filter(r=>r.star===level);
       return group.length?[el("h3",GST_LEVEL[level]),...group.map(r=>{
         const [t,right]=P.ch?.[name+" › "+r.name]||[0,0];
-        const b=btn(null,async()=>{
+        const practice=(label,topic,c)=>{const b=btn(label,async()=>{
           b.disabled=true;
           try{
-            const qs=(await bank.get(name)).filter(q=>q.chId===r.id&&isGst(q));
-            if(stack[stack.length-1]===screen){if(qs.length)run(mix(qs),false,0);else alert("এই অধ্যায়ে কোনো প্রশ্ন পাওয়া যায়নি।")}
+            const qs=(await bank.get(name)).filter(q=>q.chId===r.id&&(!topic||q.topic===topic)&&isGst(q));
+            if(stack[stack.length-1]===screen){if(qs.length)run(mix(qs),false,0);else alert("কোনো প্রশ্ন পাওয়া যায়নি।")}
           }catch(e){alert("লোড করা যায়নি: "+(e.code||e.message))}
-          b.disabled=false},"card");
-        add(b,el("b",r.name+(r.paper?" ("+bn(r.paper)+(r.paper===1?"ম":"য়")+" পত্র)":"")),el("div","গড়ে "+bn(r.avg)+"টি প্রশ্ন · "+(t?"সব অনুশীলনে সঠিক "+bn(Math.round(right/t*100))+"%":"এখনো অনুশীলন করোনি"),"muted"));
-        return b})]:[];
+          b.disabled=false},c);return b};
+        const loose=r.n-(r.topics||[]).reduce((n,t)=>n+t.n,0);
+        return add(el("details",null,"card pickbox"),
+          add(el("summary"),el("b",r.name+(r.paper?" ("+bn(r.paper)+(r.paper===1?"ম":"য়")+" পত্র)":""))),
+          el("div","গড়ে "+bn(r.avg)+"টি প্রশ্ন · "+(t?"সব অনুশীলনে সঠিক "+bn(Math.round(right/t*100))+"%":"এখনো অনুশীলন করোনি"),"muted"),
+          practice("পুরো অধ্যায় অনুশীলন ("+bn(r.n)+"টি)",null,"main"),
+          ...(r.topics||[]).map(x=>practice(x.name+" — "+bn(x.n)+"টি প্রশ্ন, "+bn(x.seen)+"/"+bn(years.length)+" সেশনে",x.id)),
+          ...(loose>0?[el("div","টপিক ট্যাগ ছাড়া: "+bn(loose)+"টি (পুরো অধ্যায়ে আছে)","muted")]:[]))})]:[];
     }));
   };
   const names=Object.keys(data);

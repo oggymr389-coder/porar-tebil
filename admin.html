@@ -156,7 +156,8 @@ function gstRows(v){
 $("gsave").onclick=async()=>{
   const subjects={};
   for(const v of new Set(SYL.map(c=>N(c.subject)))){
-    const {years,rows}=gstRows(v),list=rows.filter(r=>r.n).map(r=>({id:r.c.id,name:r.c.name,paper:r.c.paper,n:r.n,avg:+r.avg.toFixed(1),star:r.star}));
+    const {years,rows}=gstRows(v),list=rows.filter(r=>r.n).map(r=>({id:r.c.id,name:r.c.name,paper:r.c.paper,n:r.n,avg:+r.avg.toFixed(1),star:r.star,
+      topics:r.c.topics.map(t=>{const q=gstRows(v).mine.filter(x=>x.chId===r.c.id&&x.topic===t.id);return{id:t.id,name:t.name,n:q.length,seen:new Set(q.map(gstYear)).size}}).filter(t=>t.n).sort((a,b)=>b.n-a.n||b.seen-a.seen)}));
     if(list.length)subjects[v]={years,rows:list};
   }
   const names=Object.keys(subjects);
