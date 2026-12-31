@@ -815,41 +815,58 @@ let gstSub="";
 const GST_LEVEL={3:"অতি গুরুত্বপূর্ণ",2:"গুরুত্বপূর্ণ",1:"সাধারণ"};
 const isGst=q=>/GST|গুচ্ছ|জিএসটি/i.test(q.src||"")&&/[2২][0-9০-৯]\s*-\s*[2২][0-9০-৯]/.test(q.src);
 async function gstPage(){
-  const screen=stack[stack.length-1],title=el("h2","গুচ্ছ প্রিপারেশন");
-  v.replaceChildren(title,el("p","লোড হচ্ছে…"));
+  const screen=stack[stack.length-1];
+  const days=Math.max(0,Math.ceil((new Date(2027,2,27)-Date.now())/864e5));
+  const head=add(el("div",null,"chathead"),el("b","গুচ্ছ প্রস্তুতি"),el("span",bn(days)+" দিন"));
+  v.replaceChildren(head,el("p","লোড হচ্ছে…"));
   let data;
   try{data=(await F.getDoc(F.doc(db,"syllabus","gst"))).data()?.subjects}
-  catch(e){return v.replaceChildren(title,el("p","লোড করা যায়নি: "+(e.code||e.message)))}
+  catch(e){return v.replaceChildren(head,el("p","লোড করা যায়নি: "+(e.code||e.message)))}
   if(stack[stack.length-1]!==screen)return;
-  if(!data)return v.replaceChildren(title,el("p","এখনো সারাংশ তৈরি হয়নি। অ্যাডমিনের “গুচ্ছ বিশ্লেষণ” ট্যাব থেকে আপডেট করুন।"));
+  if(!data)return v.replaceChildren(head,el("p","অ্যাডমিন থেকে “সারাংশ আপডেট” চাপুন।"));
   const list=el("div"),tabs=el("div",null,"filters");
+  const styled=(tag,text,css)=>{const e=el(tag,text);e.style.cssText=css;return e};
   const show=name=>{
     gstSub=name;
     [...tabs.children].forEach(b=>b.setAttribute("aria-pressed",b.textContent===name));
-    const {years,rows}=data[name];
-    list.replaceChildren(el("p",bn(years.length)+"টি সেশনের প্রশ্ন থেকে হিসাব। অধ্যায়ে চাপলে টপিকগুলো দেখা যাবে।","muted"),...[3,2,1].flatMap(level=>{
-      const group=rows.filter(r=>r.star===level);
-      return group.length?[el("h3",GST_LEVEL[level]),...group.map(r=>{
-        const [t,right]=P.ch?.[name+" › "+r.name]||[0,0];
-        const practice=(label,topic,c)=>{const b=btn(label,async()=>{
-          b.disabled=true;
-          try{
-            const qs=(await bank.get(name)).filter(q=>q.chId===r.id&&(!topic||q.topic===topic)&&isGst(q));
-            if(stack[stack.length-1]===screen){if(qs.length)run(mix(qs),false,0);else alert("কোনো প্রশ্ন পাওয়া যায়নি।")}
-          }catch(e){alert("লোড করা যায়নি: "+(e.code||e.message))}
-          b.disabled=false},c);return b};
-        const loose=r.n-(r.topics||[]).reduce((n,t)=>n+t.n,0);
-        return add(el("details",null,"card pickbox"),
-          add(el("summary"),el("b",r.name+(r.paper?" ("+bn(r.paper)+(r.paper===1?"ম":"য়")+" পত্র)":""))),
-          el("div","গড়ে "+bn(r.avg)+"টি প্রশ্ন · "+(t?"সব অনুশীলনে সঠিক "+bn(Math.round(right/t*100))+"%":"এখনো অনুশীলন করোনি"),"muted"),
-          practice("পুরো অধ্যায় অনুশীলন ("+bn(r.n)+"টি)",null,"main"),
-          ...(r.topics||[]).map(x=>practice(x.name+" — "+bn(x.n)+"টি প্রশ্ন, "+bn(x.seen)+"/"+bn(years.length)+" সেশনে",x.id)),
-          ...(!r.topics?[el("div","টপিকের হিসাব এখনো সেভ হয়নি। অ্যাডমিনে “সারাংশ আপডেট” চাপুন।","muted")]:loose>0?[el("div","টপিক ট্যাগ ছাড়া: "+bn(loose)+"টি (পুরো অধ্যায়ে আছে)","muted")]:[]))})]:[];
-    }));
+    const stat=r=>P.ch?.[name+" › "+r.name]||[0,0];
+    const rows=[...data[name].rows].sort((a,b)=>b.avg-a.avg),max=rows[0].avg||1;
+    /* এখন করো: বেশি আসে আর দখল কম */
+    const weight=r=>{const [n,right]=stat(r);return r.avg*(1-(n?right/n:0)*Math.min(n/10,1))};
+    const next=rows.reduce((a,b)=>weight(b)>weight(a)?b:a);
+    const [tried,right]=stat(next),stage=tried>=10&&right/tried>=.7?3:2;
+    const play=(label,r,topic,mode,c)=>{const b=btn(label,async()=>{
+      b.disabled=true;
+      try{
+        const qs=(await bank.get(name)).filter(q=>q.chId===r.id&&(!topic||q.topic===topic)&&isGst(q));
+        if(stack[stack.length-1]===screen){
+          if(!qs.length)alert("কোনো প্রশ্ন পাওয়া যায়নি।");
+          else if(mode==="exam")run(mix(qs),true,.25,qs.length*36);
+          else run(mode==="ten"?chooseQuestions(qs,10):mix(qs),false,0);
+        }
+      }catch(e){alert("লোড করা যায়নি: "+(e.code||e.message))}
+      b.disabled=false},c);return b};
+    const boxes=new Map(rows.map(r=>{
+      const [n,ok]=stat(r),d=el("details",null,"card pickbox"),sum=el("summary");
+      const line=styled("span",null,"display:flex;justify-content:space-between;gap:8px;font-weight:600;color:var(--text)");
+      add(line,el("span",r.name),el("span",bn(r.avg)));
+      const bar=styled("span",null,"display:block;height:12px;margin-top:6px;border-radius:6px;overflow:hidden;background:var(--border);width:"+Math.max(4,r.avg/max*100)+"%");
+      add(bar,styled("span",null,"display:block;height:100%;background:var(--ok);width:"+(n?ok/n*100:0)+"%"));
+      add(sum,line,bar);sum.style.listStyle="none";
+      add(d,sum,play("অনুশীলন · "+bn(r.n),r,null,"all","main"),
+        ...(r.topics||[]).map(x=>play(x.name+" · "+bn(x.n),r,x.id,"all")),
+        ...(r.topics?[]:[el("div","টপিকের জন্য সারাংশ আপডেট করুন।","muted")]));
+      return[r.id,d]}));
+    const now=styled("div",null,"background:var(--accent);color:var(--on);border-radius:20px;padding:16px;margin:12px 0");
+    add(now,el("div","এখন করো"),styled("b",next.name,"display:block;font-size:22px"),play("১০টি প্রশ্ন শুরু করো",next,null,"ten"));
+    const step=(num,label,on,node)=>{node.replaceChildren(styled("span",num,"display:grid;place-items:center;width:42px;height:42px;margin:0 auto;border-radius:50%;font-weight:700;"+(on?"background:var(--accent);color:var(--on)":"background:var(--border)")),el("span",label));node.style.cssText="flex:1;text-align:center;background:none;border:0;padding:4px";return node};
+    const read=btn(null,()=>{const d=boxes.get(next.id);d.open=true;d.scrollIntoView({block:"center"})});
+    const steps=add(styled("div",null,"display:flex"),step("১","পড়ো",false,read),step("২","অনুশীলন",stage===2,play("",next,null,"all")),step("৩","পরীক্ষা",stage===3,play("",next,null,"exam")));
+    list.replaceChildren(now,steps,el("p","লম্বা বার = বেশি প্রশ্ন · সবুজ = তোমার দখল","muted"),...boxes.values());
   };
   const names=Object.keys(data);
   names.forEach(n=>tabs.append(btn(n,()=>show(n))));
-  v.replaceChildren(title,tabs,list);
+  v.replaceChildren(head,tabs,list);
   show(names.includes(gstSub)?gstSub:names[0]);
 }
 function chooseQuestions(list,n){
