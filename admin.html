@@ -29,12 +29,13 @@ details.pickbox{border-left:6px solid var(--accent)}details.pickbox:last-of-type
 <h1>প্রশ্নব্যাঙ্ক</h1>
 <button id="login" class="main">Google দিয়ে লগইন</button>
 <div id="area" hidden>
-<div class="filters" id="tabs"><button data-t="add">যোগ করুন</button><button data-t="all">সব প্রশ্ন</button><button data-t="rep">রিপোর্ট</button><button data-t="tool">টুলস</button></div>
+<div class="filters" id="tabs"><button data-t="add">যোগ করুন</button><button data-t="all">সব প্রশ্ন</button><button data-t="ana">গুচ্ছ বিশ্লেষণ</button><button data-t="rep">রিপোর্ট</button><button data-t="tool">টুলস</button></div>
 <section data-p="add">
 <p class="muted">প্রতিটি প্রশ্নের মাঝে ফাঁকা লাইন রাখতে পারেন। বিষয় ও অধ্যায় না লিখলে আগেরটাই ধরা হবে।</p>
 <select id="ssubj"></select><select id="spap"><option value="1">১ম পত্র</option><option value="2">২য় পত্র</option><option value="0">পত্র নেই</option></select>
 <select id="sch"></select><select id="stp" hidden></select><select id="ssb" hidden></select><div class="sylbtns"><span class="muted">তালিকায় না থাকলে:</span><button id="addch">＋ অধ্যায়</button><button id="addtp" hidden>＋ টপিক</button><button id="addsb" hidden>＋ সাব-টপিক</button><button id="delsyl" class="danger" hidden></button></div>
 <button id="cprompt">📋 ১. Gemini-র প্রম্পট কপি করুন</button>
+<button id="cpast">📄 পুরোনো গুচ্ছ প্রশ্ন টাইপ করানোর প্রম্পট কপি করুন</button>
 <button id="ccheck">🔍 ২. Claude-এর প্রুফরিড প্রম্পট কপি করুন</button>
 <textarea id="text" rows="12" placeholder="বিষয়: …&#10;পত্র: ১ম&#10;অধ্যায়: …&#10;প্রশ্ন: …&#10;ক) …&#10;খ) …&#10;গ) …&#10;ঘ) …&#10;উত্তর: খ&#10;ব্যাখ্যা: …"></textarea>
 <button id="save" class="main">সেভ করুন</button>
@@ -45,6 +46,11 @@ details.pickbox{border-left:6px solid var(--accent)}details.pickbox:last-of-type
 <input id="find" placeholder="প্রশ্ন খুঁজুন">
 <p id="count" class="muted"></p>
 <div id="list"></div>
+</section>
+<section data-p="ana" hidden>
+<p class="muted">শুধু সেই প্রশ্ন গোনা হয় যেগুলোর সূত্র “GST A 25-26” এর মতো। ★★★ = ৮০% বা বেশি সেশনে এসেছে ও গড়ে ২+ প্রশ্ন, ★★ = ৫০%+ সেশনে ও গড়ে ১+, ★ = অন্তত একবার।</p>
+<select id="asub"></select>
+<div id="ares"></div>
 </section>
 <section data-p="rep" hidden><div id="reports"></div></section>
 <section data-p="tool" hidden>
@@ -130,6 +136,31 @@ const PROOF=`এই MCQ-গুলো প্রুফরিড করো। আ�
 const copy=async(id,text)=>{const b=$(id),old=b.textContent;try{await navigator.clipboard.writeText(text);b.textContent="✅ কপি হয়েছে"}catch(e){$("text").value=text;b.textContent="নিচের ঘর থেকে কপি করুন"}setTimeout(()=>b.textContent=old,2500)};
 $("cprompt").onclick=()=>$("ssubj").value?copy("cprompt",prompt1()):alert("আগে উপরের ঘরে বিষয় ও পত্র বাছুন, তাহলে প্রম্পটে ট্যাগের তালিকা যাবে।");
 $("ccheck").onclick=()=>copy("ccheck",PROOF);
+$("cpast").onclick=()=>{
+  const su=$("ssubj").value,list=SYL.filter(c=>c.subject===su);
+  if(!list.length)return alert("আগে উপরে বিষয় বাছুন (যে বিষয়ের অধ্যায় তালিকায় আছে)।");
+  const tree=list.map(c=>[c.id+" = "+chLabel(c),...c.topics.flatMap(t=>t.subs.length?t.subs.map(u=>u.id+" = "+t.name+" > "+u.name):[t.id+" = "+t.name])].join("\n")).join("\n");
+  copy("cpast",`সংযুক্ত গুচ্ছ A ইউনিটের প্রশ্নপত্র থেকে শুধু ${su} অংশের প্রশ্ন হুবহু টাইপ করো। নতুন প্রশ্ন বানাবে না, কোনোটা বাদ দেবে না। উত্তর নিজে সমাধান করে দাও; অস্পষ্ট প্রশ্ন থাকলে কোড বক্সের বাইরে জানাও। পুরো উত্তর একটি কোড বক্সে, ঠিক এই ফরম্যাটে:\n\nপ্রশ্ন: ...\nক) ...\nখ) ...\nগ) ...\nঘ) ...\nউত্তর: ক/খ/গ/ঘ\nব্যাখ্যা: ...\nসূত্র: GST A (প্রশ্নপত্রের সেশন, যেমন 25-26)\nট্যাগ: (তালিকার একটি কোড)\n\nট্যাগের তালিকা:\n${tree}`);
+};
+/* গুচ্ছ বিশ্লেষণ: সূত্রের সেশন ধরে অধ্যায়ভিত্তিক গণনা ও স্টার */
+function analyse(){
+  const sel=$("asub"),v=sel.value;
+  opt(sel,"বিষয় বাছুন",[...new Set(SYL.map(c=>c.subject))].map(x=>[x,x]));sel.value=v;
+  const year=x=>{const t=String(x.src||"").replace(/[০-৯]/g,d=>"০১২৩৪৫৬৭৮৯".indexOf(d));return /GST|গুচ্ছ|জিএসটি/i.test(t)&&t.match(/2\d\s*-\s*2\d/)?.[0].replace(/\s/g,"")};
+  const mine=all.filter(x=>N(x.subject)===v&&year(x)),years=[...new Set(mine.map(year))].sort();
+  if(!v)return $("ares").replaceChildren();
+  if(!years.length)return $("ares").replaceChildren("এই বিষয়ে এখনো গুচ্ছের সূত্রসহ কোনো প্রশ্ন নেই।");
+  const rows=SYL.filter(c=>c.subject===v).map(c=>{
+    const q=mine.filter(x=>x.chId===c.id),seen=new Set(q.map(year)).size,avg=q.length/years.length,share=seen/years.length;
+    return{c,n:q.length,seen,avg,star:!q.length?0:share>=.8&&avg>=2?3:share>=.5&&avg>=1?2:1};
+  }).sort((a,b)=>b.star-a.star||b.n-a.n);
+  const loose=mine.filter(x=>!SYL.some(c=>c.id===x.chId)).length;
+  const card=text=>{const d=document.createElement("div");d.className="card";d.textContent=text;return d};
+  $("ares").replaceChildren(
+    card("সেশন: "+years.join(", ")+" | মোট প্রশ্ন: "+mine.length+(loose?" | ট্যাগ বাকি: "+loose:"")+(years.length<3?"\n⚠️ ৩টির কম সেশন, তাই স্টার এখনো ভরসাযোগ্য নয়।":"")),
+    ...rows.map(r=>card((r.star?"★".repeat(r.star):"—")+"  "+chLabel(r.c)+"\n"+r.n+"টি প্রশ্ন, "+r.seen+"/"+years.length+" সেশনে, গড়ে "+r.avg.toFixed(1))));
+}
+$("asub").onchange=analyse;
 function parse(src){
   const out=[];let subject="",chapter="",paper=0,q=null,last="",def="";
   for(const line of N(src).split("\n").map(s=>s.trim()).filter(Boolean)){
@@ -378,7 +409,7 @@ $("tsave").onclick=async()=>{
   }catch(e){alert(done+"টিতে বসেছে, এরপর আটকে গেছে: "+(e.code||e.message))}
   await load();$("tsave").disabled=false;
 };
-async function load(){try{await loadSyl();fill(current())}catch(e){console.warn(e)}all=await bank.get(null,true);filters();show();papers();tagger()}
+async function load(){try{await loadSyl();fill(current())}catch(e){console.warn(e)}all=await bank.get(null,true);filters();show();papers();tagger();analyse()}
 $("find").oninput=show;
 async function reports(){
   const s=await F.getDocs(F.collection(db,"reports"));
