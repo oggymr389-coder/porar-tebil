@@ -128,7 +128,7 @@ function home(){
     countOf(name).then(all=>{const d=Math.min(done,all);n.textContent="উত্তর "+bn(d)+" / "+bn(all)+"টি প্রশ্ন";u.style.width=(all?d*100/all:0)+"%"}).catch(e=>{n.textContent="গোনা যায়নি ("+(e.code||e.message)+")";console.warn(e)});
   });
   const tools=el("div",null,"grid");
-  [["model","মডেল টেস্ট",model],["weak","দুর্বল অধ্যায়",report],["star","তারা দেওয়া প্রশ্ন",marked],["formula","সূত্র খাতা",formulas],["leader","লিডার বোর্ড",board],["community","কমিউনিটি",community]].forEach(([n,t,f])=>tools.append(add(btn(null,()=>go(f),"tool"),ico(n),el("span",t))));
+  [["gst","গুচ্ছ প্রিপারেশন",gstPage],["model","মডেল টেস্ট",model],["weak","দুর্বল অধ্যায়",report],["star","তারা দেওয়া প্রশ্ন",marked],["formula","সূত্র খাতা",formulas],["leader","লিডার বোর্ড",board],["community","কমিউনিটি",community]].forEach(([n,t,f])=>tools.append(add(btn(null,()=>go(f),"tool"),n==="gst"?el("span","🎯","ic emoji"):ico(n),el("span",t))));
   tools.append(add(btn(null,()=>go(badgePage),"tool"),el("span","🏅","ic emoji"),el("span","ব্যাজ")));
   v.replaceChildren(top,hero,countdown(),tools,el("h2","বিষয়সমূহ"),grid);stats();updateBell();
 }
@@ -810,6 +810,43 @@ function model(){
 /* প্রশ্ন বাছাই: না-দেখা → স্কিপ → ভুল → সঠিক। P.seen: id → 0 স্কিপ, 1 ভুল, 2 সঠিক; শেষে দেখাটা তালিকার শেষে থাকে */
 const seenMap=()=>{try{return JSON.parse(P.seen||"{}")}catch(e){return{}}};
 function mark(id,code){const m=seenMap(),old=m[id];delete m[id];m[id]=code??old??0;P.seen=JSON.stringify(m)}
+/* গুচ্ছ প্রিপারেশন: অ্যাডমিনে সেভ করা সারাংশ থেকে */
+let gstSub="";
+const GST_LEVEL={3:"অতি গুরুত্বপূর্ণ",2:"গুরুত্বপূর্ণ",1:"সাধারণ"};
+const isGst=q=>/GST|গুচ্ছ|জিএসটি/i.test(q.src||"")&&/[2২][0-9০-৯]\s*-\s*[2২][0-9০-৯]/.test(q.src);
+async function gstPage(){
+  const screen=stack[stack.length-1],title=el("h2","গুচ্ছ প্রিপারেশন");
+  v.replaceChildren(title,el("p","লোড হচ্ছে…"));
+  let data;
+  try{data=(await F.getDoc(F.doc(db,"syllabus","gst"))).data()?.subjects}
+  catch(e){return v.replaceChildren(title,el("p","লোড করা যায়নি: "+(e.code||e.message)))}
+  if(stack[stack.length-1]!==screen)return;
+  if(!data)return v.replaceChildren(title,el("p","এখনো সারাংশ তৈরি হয়নি। অ্যাডমিনের “গুচ্ছ বিশ্লেষণ” ট্যাব থেকে আপডেট করুন।"));
+  const list=el("div"),tabs=el("div",null,"filters");
+  const show=name=>{
+    gstSub=name;
+    [...tabs.children].forEach(b=>b.setAttribute("aria-pressed",b.textContent===name));
+    const {years,rows}=data[name];
+    list.replaceChildren(el("p",bn(years.length)+"টি সেশনের প্রশ্ন থেকে হিসাব। অধ্যায়ে চাপলে অনুশীলন শুরু হবে।","muted"),...[3,2,1].flatMap(level=>{
+      const group=rows.filter(r=>r.star===level);
+      return group.length?[el("h3",GST_LEVEL[level]),...group.map(r=>{
+        const [t,right]=P.ch?.[name+" › "+r.name]||[0,0];
+        const b=btn(null,async()=>{
+          b.disabled=true;
+          try{
+            const qs=(await bank.get(name)).filter(q=>q.chId===r.id&&isGst(q));
+            if(stack[stack.length-1]===screen){if(qs.length)run(mix(qs),false,0);else alert("এই অধ্যায়ে কোনো প্রশ্ন পাওয়া যায়নি।")}
+          }catch(e){alert("লোড করা যায়নি: "+(e.code||e.message))}
+          b.disabled=false},"card");
+        add(b,el("b",r.name+(r.paper?" ("+bn(r.paper)+(r.paper===1?"ম":"য়")+" পত্র)":"")),el("div","গড়ে "+bn(r.avg)+"টি প্রশ্ন · "+(t?"সব অনুশীলনে সঠিক "+bn(Math.round(right/t*100))+"%":"এখনো অনুশীলন করোনি"),"muted"));
+        return b})]:[];
+    }));
+  };
+  const names=Object.keys(data);
+  names.forEach(n=>tabs.append(btn(n,()=>show(n))));
+  v.replaceChildren(title,tabs,list);
+  show(names.includes(gstSub)?gstSub:names[0]);
+}
 function chooseQuestions(list,n){
   const m=seenMap(),wrongIds=new Set(P.wrong),age=Object.fromEntries(Object.keys(m).map((id,k)=>[id,k]));
   const rank=q=>{const c=m[q.id]??(wrongIds.has(q.id)?1:null);return c==null?0:c+1};

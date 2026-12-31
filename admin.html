@@ -49,6 +49,7 @@ details.pickbox{border-left:6px solid var(--accent)}details.pickbox:last-of-type
 </section>
 <section data-p="ana" hidden>
 <p class="muted">শুধু সেই প্রশ্ন গোনা হয় যেগুলোর সূত্র “GST A 25-26” এর মতো। ★★★ = ৮০% বা বেশি সেশনে এসেছে ও গড়ে ২+ প্রশ্ন, ★★ = ৫০%+ সেশনে ও গড়ে ১+, ★ = অন্তত একবার।</p>
+<button id="gsave" class="main">প্র্যাকটিস পেজের গুচ্ছ সারাংশ আপডেট করুন</button>
 <select id="asub"></select>
 <div id="ares"></div>
 </section>
@@ -143,21 +144,36 @@ $("cpast").onclick=()=>{
   copy("cpast",`সংযুক্ত গুচ্ছ A ইউনিটের প্রশ্নপত্র থেকে শুধু ${su} অংশের প্রশ্ন হুবহু টাইপ করো। নতুন প্রশ্ন বানাবে না, কোনোটা বাদ দেবে না। উত্তর নিজে সমাধান করে দাও; অস্পষ্ট প্রশ্ন থাকলে কোড বক্সের বাইরে জানাও। পুরো উত্তর একটি কোড বক্সে, ঠিক এই ফরম্যাটে:\n\nপ্রশ্ন: ...\nক) ...\nখ) ...\nগ) ...\nঘ) ...\nউত্তর: ক/খ/গ/ঘ\nব্যাখ্যা: ...\nসূত্র: GST A (প্রশ্নপত্রের সেশন, যেমন 25-26)\nট্যাগ: (তালিকার একটি কোড)\n\nট্যাগের তালিকা:\n${tree}`);
 };
 /* গুচ্ছ বিশ্লেষণ: সূত্রের সেশন ধরে অধ্যায়ভিত্তিক গণনা ও স্টার */
+const gstYear=x=>{const t=String(x.src||"").replace(/[০-৯]/g,d=>"০১২৩৪৫৬৭৮৯".indexOf(d));return /GST|গুচ্ছ|জিএসটি/i.test(t)&&t.match(/2\d\s*-\s*2\d/)?.[0].replace(/\s/g,"")};
+function gstRows(v){
+  const mine=all.filter(x=>N(x.subject)===v&&gstYear(x)),years=[...new Set(mine.map(gstYear))].sort();
+  const rows=SYL.filter(c=>N(c.subject)===v).map(c=>{
+    const q=mine.filter(x=>x.chId===c.id),seen=new Set(q.map(gstYear)).size,avg=q.length/years.length,share=seen/years.length;
+    return{c,n:q.length,seen,avg,star:!q.length?0:share>=.8&&avg>=2?3:share>=.5&&avg>=1?2:1};
+  }).sort((a,b)=>b.star-a.star||b.n-a.n);
+  return{mine,years,rows};
+}
+$("gsave").onclick=async()=>{
+  const subjects={};
+  for(const v of new Set(SYL.map(c=>N(c.subject)))){
+    const {years,rows}=gstRows(v),list=rows.filter(r=>r.n).map(r=>({id:r.c.id,name:r.c.name,paper:r.c.paper,n:r.n,avg:+r.avg.toFixed(1),star:r.star}));
+    if(list.length)subjects[v]={years,rows:list};
+  }
+  const names=Object.keys(subjects);
+  if(!names.length)return alert("গুচ্ছের কোনো প্রশ্ন পাওয়া যায়নি। প্রশ্ন লোড হওয়ার পর আবার চাপুন।");
+  try{await F.setDoc(F.doc(db,"syllabus","gst"),{subjects,at:F.serverTimestamp()});alert("সারাংশ সেভ হয়েছে: "+names.join(", "))}
+  catch(e){alert("সেভ হয়নি: "+(e.code||e.message))}
+};
 function analyse(){
   const sel=$("asub"),v=sel.value;
   opt(sel,"বিষয় বাছুন",[...new Set(SYL.map(c=>c.subject))].map(x=>[x,x]));sel.value=v;
-  const year=x=>{const t=String(x.src||"").replace(/[০-৯]/g,d=>"০১২৩৪৫৬৭৮৯".indexOf(d));return /GST|গুচ্ছ|জিএসটি/i.test(t)&&t.match(/2\d\s*-\s*2\d/)?.[0].replace(/\s/g,"")};
-  const mine=all.filter(x=>N(x.subject)===v&&year(x)),years=[...new Set(mine.map(year))].sort();
+  const {mine,years,rows}=gstRows(N(v));
   if(!v)return $("ares").replaceChildren();
   if(!years.length)return $("ares").replaceChildren("এই বিষয়ে এখনো গুচ্ছের সূত্রসহ কোনো প্রশ্ন নেই।");
-  const rows=SYL.filter(c=>c.subject===v).map(c=>{
-    const q=mine.filter(x=>x.chId===c.id),seen=new Set(q.map(year)).size,avg=q.length/years.length,share=seen/years.length;
-    return{c,n:q.length,seen,avg,star:!q.length?0:share>=.8&&avg>=2?3:share>=.5&&avg>=1?2:1};
-  }).sort((a,b)=>b.star-a.star||b.n-a.n);
   const loose=mine.filter(x=>!SYL.some(c=>c.id===x.chId)).length;
   const card=text=>{const d=document.createElement("div");d.className="card";d.textContent=text;return d};
   $("ares").replaceChildren(
-    card("সেশন: "+years.join(", ")+" | মোট প্রশ্ন: "+mine.length+(loose?" | ট্যাগ বাকি: "+loose:"")+(years.length<3?"\n⚠️ ৩টির কম সেশন, তাই স্টার এখনো ভরসাযোগ্য নয়।":"")),
+    card("সেশন: "+years.join(", ")+" | মোট প্রশ্ন: "+mine.length+(loose?" | ট্যাগ বাকি: "+loose:"")+"\nসেশনভিত্তিক: "+years.map(y=>y+" → "+mine.filter(x=>gstYear(x)===y).length+"টি").join(", ")+(years.length<3?"\n⚠️ ৩টির কম সেশন, তাই স্টার এখনো ভরসাযোগ্য নয়।":"")),
     ...rows.map(r=>card((r.star?"★".repeat(r.star):"—")+"  "+chLabel(r.c)+"\n"+r.n+"টি প্রশ্ন, "+r.seen+"/"+years.length+" সেশনে, গড়ে "+r.avg.toFixed(1))));
 }
 $("asub").onchange=analyse;
