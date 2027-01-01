@@ -28,7 +28,7 @@ button.tbtn{background:#d9822b;border-color:#d9822b;color:#1a1200;font-weight:70
 @media(prefers-reduced-motion:no-preference){#buddy{transition:transform .45s cubic-bezier(.34,1.4,.5,1)}#bsay:not([hidden]){animation:bin .25s ease-out}@keyframes bin{from{opacity:0;transform:translateY(12px) scale(.94)}}}
 #bsay{position:fixed;right:12px;bottom:154px;z-index:7;max-width:min(260px,72vw);background:var(--card);color:var(--text);border:1px solid var(--accent);border-radius:16px 16px 4px 16px;padding:8px 14px;font-size:16px;box-shadow:0 4px 16px #0004;transform-origin:100% 100%}
 #bsay.ask2{width:min(300px,calc(100vw - 24px));max-width:none;bottom:280px;padding:12px 14px}
-#bsay .bar{margin-top:8px}#bsay button{margin:0;text-align:center;padding:6px 10px}
+#bsay{white-space:pre-line}#bsay .bar,#bsay .picks{margin-top:8px;margin-bottom:0}#bsay .picks button{margin:3px 0}#bsay button{margin:0;text-align:center;padding:6px 10px}
 body.buddy-on{padding-bottom:170px}
 @media(max-width:600px){#buddy{bottom:calc(72px + env(safe-area-inset-bottom));width:180px;height:226px;transform:scale(.512)}#buddy.open{transform:scale(1)}#bsay{bottom:calc(192px + env(safe-area-inset-bottom))}#bsay.ask2{bottom:calc(306px + env(safe-area-inset-bottom))}body.buddy-on{padding-bottom:210px}}
 </style>
@@ -85,7 +85,7 @@ let P=blank(), user=null, profile=null, timer, live=0;
 try{P=JSON.parse(localStorage.getItem("progress"))||blank()}catch(e){}
 
 /* অ্যাপের নিজস্ব নিশ্চিতকরণ বক্স */
-const ask=(msg,yes)=>new Promise(done=>{
+const ask=(msg,yes)=>robotFree()?robotAsk(msg,[["না",false],[yes,true,"main"]]).then(x=>!!x):new Promise(done=>{
   const d=el("dialog",null,"ask");
   add(d,el("p",msg),add(el("div",null,"bar"),btn("না",()=>d.close()),btn(yes,()=>d.close("yes"),"main")));
   d.onclose=()=>{d.remove();done(d.returnValue==="yes")};
@@ -239,6 +239,7 @@ function onHold(node,open){
   node.tabIndex=0;node.addEventListener("keydown",e=>{if(e.target===node&&e.key==="Enter")open()});
 }
 function sheet(title,items){
+  if(robotFree())return void robotAsk(title,[...items,["বন্ধ করুন",null,"main"]]).then(f=>f&&f());
   const d=el("dialog",null,"ask menu");
   add(d,el("p",title),...items.map(([t,f])=>btn(t,()=>{d.close();f()})),btn("বন্ধ করুন",()=>d.close(),"main"));
   d.onclose=()=>d.remove();document.body.append(d);d.showModal();
@@ -442,8 +443,16 @@ function notes(){
     ...myGroups().filter(g=>g.owner!==user.uid).map(g=>({id:"g"+g.id,group:g,text:"আপনাকে “"+g.name+"” গ্রুপে যোগ করা হয়েছে"}))];
 }
 const unread=()=>{const s=seenNotes();return notes().filter(n=>n.link||n.join||!s.includes(n.id)).length};
-function updateBell(){const b=$("bell");if(!b)return;const n=unread();b.replaceChildren("🔔",...(n?[el("span",bn(n),"badge")]:[]));b.setAttribute("aria-label","নোটিফিকেশন "+bn(n)+"টি")}
-function stopSocial(){unsubs.forEach(f=>f());unsubs=[];links=[];groups=[];joinsIn=[];joinsOut=[]}
+function announce(){
+  const n=unread();
+  if(n<=lastUnread){lastUnread=n;return}
+  if(!robotFree()||buddyBtn.classList.contains("open")||stack[stack.length-1].help!==undefined||stack[stack.length-1]===notifications)return;
+  lastUnread=n;buddy.set("wave",2.4);
+  const list=notes();
+  robotAsk("খবর আছে! "+(list[0]?.text||"")+(n>1?" (মোট "+bn(n)+"টা)":""),[["পরে",false],["দেখাও",true,"main"]]).then(x=>x&&go(notifications));
+}
+function updateBell(){announce();const b=$("bell");if(!b)return;const n=unread();b.replaceChildren("🔔",...(n?[el("span",bn(n),"badge")]:[]));b.setAttribute("aria-label","নোটিফিকেশন "+bn(n)+"টি")}
+function stopSocial(){unsubs.forEach(f=>f());unsubs=[];links=[];groups=[];joinsIn=[];joinsOut=[];lastUnread=0}
 function startSocial(){
   stopSocial();if(!user)return;publishMe();
   const listen=(q,set)=>unsubs.push(F.onSnapshot(q,s=>{set(s.docs.map(d=>({id:d.id,...d.data()})));updateBell();redraw()},e=>console.warn(e.code)));
@@ -705,13 +714,14 @@ const BADGES=[
   ["full","💯","নিখুঁত","১০ বা বেশি প্রশ্নের পরীক্ষায় সব সঠিক",1,()=>P.perfect],
   ...SUBJECTS.map(([n],k)=>["sub"+k,"🏅",n+" গুরু","এই বিষয়ে ১০০টি সঠিক উত্তর",100,()=>P.by?.[n.normalize()]?.[1]])
 ];
-function toast(text){const t=el("div",text,"toast");t.setAttribute("role","status");document.body.append(t);setTimeout(()=>t.remove(),4000)}
+function toast(text){if(robotFree()&&!asking)return say(text,4500);const t=el("div",text,"toast");t.setAttribute("role","status");document.body.append(t);setTimeout(()=>t.remove(),4000)}
 /* নতুন অর্জিত ব্যাজ জমা করে; একবার পেলে থেকে যায় */
 function award(){
   P.badges=P.badges||{};
   const got=BADGES.filter(([id,,,,goal,now])=>!P.badges[id]&&(now()||0)>=goal);
   if(!got.length)return false;
   got.forEach(([id])=>P.badges[id]=day());store();
+  if(robotFree())buddy.set("party",2.4);
   toast(got.length===1?got[0][1]+" নতুন ব্যাজ: "+got[0][2]:"🎉 "+bn(got.length)+"টি নতুন ব্যাজ পেয়েছেন!");
   return true;
 }
@@ -1146,7 +1156,7 @@ function run(list,exam,neg,secs){
     const q=list[i];tick();
     if(!over){mark(q.id);store();sync()}
     const note=P.marks?.[q.id];
-    const extra=[btn(note!=null?"★ তারা সরান":"☆ তারা দিন",()=>{P.marks=P.marks||{};if(note==null)P.marks[q.id]="";else if(!note||confirm("নোটও মুছে যাবে। সরাবেন?"))delete P.marks[q.id];save();draw()})];
+    const extra=[btn(note!=null?"★ তারা সরান":"☆ তারা দিন",async()=>{P.marks=P.marks||{};if(note==null)P.marks[q.id]="";else if(!note||await ask("নোটও মুছে যাবে। সরাবেন?","সরান"))delete P.marks[q.id];save();draw()})];
     if(note!=null&&shown()||note!=null&&!exam){const t=el("textarea");t.value=note;t.placeholder="মনে রাখার কৌশল লিখুন";t.onchange=()=>{P.marks[q.id]=t.value;save()};extra.push(t)}
     if(shown())extra.push(btn("⚠️ উত্তরে ভুল? জানান",async()=>{
       if(!user)return alert("রিপোর্ট করতে লগইন করুন।");
@@ -1194,7 +1204,7 @@ function account(){
   file.type="file";file.accept="image/*";name.value=myName().slice(0,30);name.maxLength=30;name.setAttribute("aria-label","নাম");note.id="wait";
   file.onchange=()=>{const f=file.files[0];if(!f)return;const img=new Image();img.onload=()=>{const c=el("canvas");c.width=c.height=128;const s=Math.min(img.width,img.height);c.getContext("2d").drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,128,128);pic=c.toDataURL("image/jpeg",.8);const p=el("img",null,"av big");p.src=pic;view.replaceChildren(p);URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f)};
   const save=btn("সেভ করুন",async()=>{
-    if(!name.value.trim()||!confirm("সেভ করলে ৭ দিন আর বদলাতে পারবেন না। সেভ করবেন?"))return;
+    if(!name.value.trim()||!await ask("সেভ করলে ৭ দিন আর বদলাতে পারবেন না। সেভ করবেন?","সেভ করুন"))return;
     try{const ref=F.doc(db,"profiles",user.uid);await F.setDoc(ref,{name:name.value.trim(),pic,changed:F.serverTimestamp()});profile=(await F.getDoc(ref)).data();publishMe();account()}
     catch(e){alert("সেভ হয়নি: "+e.code)}
   },"main");
@@ -1227,8 +1237,23 @@ let buddy=null,buddyPage=null,buddyBtn=null,sayTimer,idleTimer,rightRun=0,greete
 const buddyOff=()=>{try{return localStorage.getItem("buddy")==="off"}catch(e){return false}};
 const todayCount=()=>P.day===day()?P.today:0;
 const bsay=el("div");bsay.id="bsay";bsay.hidden=true;bsay.setAttribute("role","status");document.body.append(bsay);
+let asking=null,lastUnread=0;
+const robotFree=()=>!!buddy&&!!buddyBtn&&!buddyBtn.hidden&&!document.querySelector("dialog[open]");
+/* টিমটিমের মুখ দিয়ে প্রশ্ন; অন্য কোথাও চাপলে বাতিল ধরা হয় */
+function robotAsk(text,items){
+  return new Promise(done=>{
+    closeTalk();clearTimeout(sayTimer);wake();asking=done;
+    buddyBtn.classList.add("open");bsay.classList.add("ask2");bsay.hidden=false;
+    bsay.replaceChildren(el("div",text),add(el("div",null,items.length>2?"picks":"bar"),...items.map(([t,val,c])=>btn(t,()=>{asking=null;closeTalk();done(val)},c))));
+  });
+}
+/* ব্রাউজারের পপ-আপের বদলে টিমটিম; ও না থাকলে আগের মতোই */
+function alert(msg){
+  if(!robotFree()||asking)return window.alert(msg);
+  robotAsk(String(msg),[["ঠিক আছে",true,"main"]]);
+}
 function say(text,ms){
-  if(!buddyBtn||buddyBtn.hidden)return;
+  if(!buddyBtn||buddyBtn.hidden||asking)return;
   closeTalk();
   bsay.textContent=text;bsay.hidden=false;clearTimeout(sayTimer);sayTimer=setTimeout(()=>bsay.hidden=true,ms||4500);
 }
@@ -1315,6 +1340,7 @@ function questionHelp(h){
 function closeTalk(){
   if(!buddyBtn?.classList.contains("open"))return;
   buddyBtn.classList.remove("open");bsay.classList.remove("ask2");bsay.hidden=true;
+  const f=asking;asking=null;f?.(null);
 }
 function showProposal(lead){
   const item=queue.shift();
@@ -1359,9 +1385,16 @@ async function startBuddy(){
     buddy=createBuddy(buddyBtn);
     buddyBtn.onclick=talk;
     placeBuddy();rest();buddy.glow(todayCount()/GOAL);
-    setTimeout(()=>{if(greeted)return;greeted=true;buddy.set("wave",2.4);say("আমি "+BUDDY+"! "+lines()[0],6000)},900);
+    setTimeout(()=>{if(greeted)return;greeted=true;buddy.set("wave",2.4);say(hello()+" আমি "+BUDDY+"। "+lines()[0],6000)},900);
   }catch(e){console.warn(e);buddyBtn?.remove();buddyBtn=null;buddy=null}
 }
+function hello(){
+  const h=new Date().getHours(),who=user?", "+myName().split(" ")[0]:"";
+  if(h<5)return "এত রাতেও পড়ছ"+who+"? ঘুমটাও দরকার কিন্তু 🌙";
+  return (h<12?"শুভ সকাল":h<16?"শুভ দুপুর":h<18?"শুভ বিকেল":"শুভ সন্ধ্যা")+who+"!";
+}
+addEventListener("offline",()=>say("ইন্টারনেট চলে গেছে 📡 সংযোগটা একবার দেখো।",7000));
+addEventListener("online",()=>say("ইন্টারনেট ফিরে এসেছে ✅"));
 const bset=el("select");bset.id="buddyset";bset.add(new Option("দেখান",""));bset.add(new Option("লুকান","off"));bset.value=buddyOff()?"off":"";
 bset.onchange=()=>{try{localStorage.setItem("buddy",bset.value)}catch(e){}startBuddy()};
 $("sound").closest(".card").after(add(el("div",null,"card"),Object.assign(el("label","রোবট বন্ধু "+BUDDY),{htmlFor:"buddyset"}),bset));
