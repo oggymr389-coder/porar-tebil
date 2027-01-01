@@ -42,6 +42,7 @@ import { makeBank } from "./bank.js";
 import { firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js";
 import FORMULAS from "./formulas.js";
 import { SYL, merge } from "./syllabus.js";
+import { makeReader } from "./read.js";
 const app=initializeApp(firebaseConfig), db=F.getFirestore(app), auth=getAuth(app);
 const $=id=>document.getElementById(id), v=$("v");
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
@@ -949,7 +950,7 @@ async function gstPage(){
   const subjects=names.map(s=>{const b=btn(null,()=>showChapters(s),"card");add(b,add(styled("span",null,"display:flex;justify-content:space-between"),el("b",s),el("span",net(s)==null?"—":bn(net(s))+"%")),meter(net(s)||0,12));return b});
   if(!data["উচ্চতর গণিত".normalize()]&&!data["জীববিজ্ঞান".normalize()])subjects.push(el("div","গণিত / জীববিজ্ঞান: প্রশ্ন নেই","muted"));
   const actions=add(el("div",null,"grid"),
-    btn("পড়ো",()=>showChapters(gstSub&&data[gstSub]?gstSub:weak.s)),
+    btn("পড়ো",()=>go(makeReader({F,db,SYL,sylReady,v,el,add,btn,go}))),
     play("অনুশীলন করো",weak.s,weak.r,null,10,"main"));
   const todo=[play(weak.r.name+" দুর্বল · ১০ প্রশ্ন",weak.s,weak.r,null,10,"card")];
   if(due().length)todo.push(btn("আজ রিভিশন · "+bn(due().length)+"টি ভুল প্রশ্ন",()=>go(wrong),"card"));
