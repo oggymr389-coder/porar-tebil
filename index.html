@@ -773,14 +773,15 @@ function countdown(){
   return el("div",lines.join("\n")||"নতুন পরীক্ষার তারিখ যোগ করুন","card");
 }
 /* মডেল টেস্ট: তৈরি ছক, চাইলে নিজের মতো বদলানো যায় */
-const PRESETS={"জিএসটি ‘এ’":{n:{"পদার্থবিজ্ঞান":25,"রসায়ন":25,"উচ্চতর গণিত":25,"জীববিজ্ঞান":25},min:60,neg:.25},"মেডিকেল":{n:{"জীববিজ্ঞান":30,"রসায়ন":25,"পদার্থবিজ্ঞান":15,"ইংরেজি":15,"সাধারণ জ্ঞান":15},min:75,neg:.25}};
+const PRESETS={"জিএসটি ‘এ’":{n:{"পদার্থবিজ্ঞান":25,"রসায়ন":25,"উচ্চতর গণিত":25,"জীববিজ্ঞান":25},min:60,neg:.25,gst:1},"মেডিকেল":{n:{"জীববিজ্ঞান":30,"রসায়ন":25,"পদার্থবিজ্ঞান":15,"ইংরেজি":15,"সাধারণ জ্ঞান":15},min:75,neg:.25}};
 function model(){
   let cfg=P.model||PRESETS["জিএসটি ‘এ’"];
   const field=(label,val,max,step)=>{const i=el("input");i.type="number";i.min=0;i.max=max;i.step=step||1;i.value=val;return [add(el("label",label),i),i]};
   const subs=SUBJECTS.map(([name])=>[name.normalize(),...field(name,0,200)]);
   const [ml,min]=field("সময় (মিনিট)",0,300),[nl,neg]=field("প্রতি ভুলে কাটা যাবে",0,1,.05),total=el("b");
   const sum=()=>total.textContent="মোট প্রশ্ন: "+bn(subs.reduce((t,x)=>t+(+x[2].value||0),0));
-  const fill=c=>{subs.forEach(([n,,i])=>i.value=Object.entries(c.n).find(([k])=>k.normalize()===n)?.[1]||0);min.value=c.min;neg.value=c.neg;sum()};
+  let std=0;
+  const fill=c=>{std=c.gst?1:0;subs.forEach(([n,,i])=>i.value=Object.entries(c.n).find(([k])=>k.normalize()===n)?.[1]||0);min.value=c.min;neg.value=c.neg;sum()};
   subs.forEach(x=>x[2].oninput=sum);
   const picks={};
   const rows=subs.map(([n,label])=>{
@@ -796,10 +797,11 @@ function model(){
   const b=btn("পরীক্ষা শুরু করুন",async()=>{
     const want=subs.map(([n,,i])=>[n,Math.min(200,Math.floor(+i.value)||0)]).filter(x=>x[1]>0), all=want.reduce((t,x)=>t+x[1],0);
     if(!all||!(+min.value>0)||!(+neg.value>=0))return alert("প্রশ্নসংখ্যা, সময় ও নেগেটিভ মার্ক ঠিকভাবে দিন।");
-    P.model={n:Object.fromEntries(want),min:+min.value,neg:+neg.value};store();if(user)F.setDoc(F.doc(db,"users",user.uid),P).catch(e=>console.warn(e));
+    P.model={gst:std,n:Object.fromEntries(want),min:+min.value,neg:+neg.value};store();if(user)F.setDoc(F.doc(db,"users",user.uid),P).catch(e=>console.warn(e));
     b.disabled=true;
     try{
-      const list=(await Promise.all(want.map(async([n,c])=>chooseQuestions(picks[n]?.chosen()?picks[n].list():await bank.get(n),c)))).flat();
+      const gst=std?(await F.getDoc(F.doc(db,"syllabus","gst"))).data()?.subjects||{}:{};
+      const list=(await Promise.all(want.map(async([n,c])=>picks[n]?.chosen()?chooseQuestions(picks[n].list(),c):gstPick(await bank.get(n),gst[n]?.rows,c)))).flat();
       if(!list.length)alert("এখনো প্রশ্ন নেই।");
       else if(list.length===all||confirm("প্রশ্ন আছে মাত্র "+bn(list.length)+"টি। সময় আনুপাতিক হারে কমবে। শুরু করবেন?"))run(list,true,P.model.neg,Math.round(P.model.min*60*list.length/all));
     }catch(e){alert("লোড করা যায়নি: "+e.code)}
@@ -814,6 +816,16 @@ function mark(id,code){const m=seenMap(),old=m[id];delete m[id];m[id]=code??old?
 let gstSub="";
 const GST_LEVEL={3:"অতি গুরুত্বপূর্ণ",2:"গুরুত্বপূর্ণ",1:"সাধারণ"};
 const isGst=q=>/GST|গুচ্ছ|জিএসটি/i.test(q.src||"")&&/[2২][0-9০-৯]\s*-\s*[2২][0-9০-৯]/.test(q.src);
+/* বিগত বছরের অধ্যায়-অনুপাতে পুরো ব্যাঙ্ক থেকে প্রশ্ন; কম পড়লে বাকিটা অন্য প্রশ্নে পূরণ */
+function gstPick(list,rows,n){
+  if(!rows?.length)return chooseQuestions(list,n);
+  const sum=rows.reduce((s,r)=>s+r.avg,0),share=rows.map(r=>({id:r.id,x:n*r.avg/sum}));
+  share.forEach(s=>s.k=Math.floor(s.x));
+  let left=n-share.reduce((a,s)=>a+s.k,0);
+  [...share].sort((a,b)=>(b.x-b.k)-(a.x-a.k)).forEach(s=>{if(left>0){s.k++;left--}});
+  const out=share.flatMap(s=>s.k?chooseQuestions(list.filter(q=>q.chId===s.id),s.k):[]),got=new Set(out.map(q=>q.id));
+  return out.length<n?out.concat(chooseQuestions(list.filter(q=>!got.has(q.id)),n-out.length)):out;
+}
 async function gstPage(){
   const screen=stack[stack.length-1];
   const days=Math.max(0,Math.ceil((new Date(2027,2,27)-Date.now())/864e5));
@@ -824,50 +836,48 @@ async function gstPage(){
   catch(e){return v.replaceChildren(head,el("p","লোড করা যায়নি: "+(e.code||e.message)))}
   if(stack[stack.length-1]!==screen)return;
   if(!data)return v.replaceChildren(head,el("p","অ্যাডমিন থেকে “সারাংশ আপডেট” চাপুন।"));
-  const list=el("div"),tabs=el("div",null,"filters");
-  const styled=(tag,text,css)=>{const e=el(tag,text);e.style.cssText=css;return e};
-  const show=name=>{
-    gstSub=name;
-    [...tabs.children].forEach(b=>b.setAttribute("aria-pressed",b.textContent===name));
-    const stat=r=>P.ch?.[name+" › "+r.name]||[0,0];
-    const rows=[...data[name].rows].sort((a,b)=>b.avg-a.avg),max=rows[0].avg||1;
-    /* এখন করো: বেশি আসে আর দখল কম */
-    const weight=r=>{const [n,right]=stat(r);return r.avg*(1-(n?right/n:0)*Math.min(n/10,1))};
-    const next=rows.reduce((a,b)=>weight(b)>weight(a)?b:a);
-    const [tried,right]=stat(next),stage=tried>=10&&right/tried>=.7?3:2;
-    const play=(label,r,topic,mode,c)=>{const b=btn(label,async()=>{
-      b.disabled=true;
-      try{
-        const qs=(await bank.get(name)).filter(q=>q.chId===r.id&&(!topic||q.topic===topic)&&isGst(q));
-        if(stack[stack.length-1]===screen){
-          if(!qs.length)alert("কোনো প্রশ্ন পাওয়া যায়নি।");
-          else if(mode==="exam")run(mix(qs),true,.25,qs.length*36);
-          else run(mode==="ten"?chooseQuestions(qs,10):mix(qs),false,0);
-        }
-      }catch(e){alert("লোড করা যায়নি: "+(e.code||e.message))}
-      b.disabled=false},c);return b};
-    const boxes=new Map(rows.map(r=>{
-      const [n,ok]=stat(r),d=el("details",null,"card pickbox"),sum=el("summary");
-      const line=styled("span",null,"display:flex;justify-content:space-between;gap:8px;font-weight:600;color:var(--text)");
-      add(line,el("span",r.name),el("span",bn(r.avg)));
-      const bar=styled("span",null,"display:block;height:12px;margin-top:6px;border-radius:6px;overflow:hidden;background:var(--border);width:"+Math.max(4,r.avg/max*100)+"%");
-      add(bar,styled("span",null,"display:block;height:100%;background:var(--ok);width:"+(n?ok/n*100:0)+"%"));
-      add(sum,line,bar);sum.style.listStyle="none";
-      add(d,sum,play("অনুশীলন · "+bn(r.n),r,null,"all","main"),
-        ...(r.topics||[]).map(x=>play(x.name+" · "+bn(x.n),r,x.id,"all")),
-        ...(r.topics?[]:[el("div","টপিকের জন্য সারাংশ আপডেট করুন।","muted")]));
-      return[r.id,d]}));
-    const now=styled("div",null,"background:var(--accent);color:var(--on);border-radius:20px;padding:16px;margin:12px 0");
-    add(now,el("div","এখন করো"),styled("b",next.name,"display:block;font-size:22px"),play("১০টি প্রশ্ন শুরু করো",next,null,"ten"));
-    const step=(num,label,on,node)=>{node.replaceChildren(styled("span",num,"display:grid;place-items:center;width:42px;height:42px;margin:0 auto;border-radius:50%;font-weight:700;"+(on?"background:var(--accent);color:var(--on)":"background:var(--border)")),el("span",label));node.style.cssText="flex:1;text-align:center;background:none;border:0;padding:4px";return node};
-    const read=btn(null,()=>{const d=boxes.get(next.id);d.open=true;d.scrollIntoView({block:"center"})});
-    const steps=add(styled("div",null,"display:flex"),step("১","পড়ো",false,read),step("২","অনুশীলন",stage===2,play("",next,null,"all")),step("৩","পরীক্ষা",stage===3,play("",next,null,"exam")));
-    list.replaceChildren(now,steps,el("p","লম্বা বার = বেশি প্রশ্ন · সবুজ = তোমার দখল","muted"),...boxes.values());
-  };
+  const styled=(tag,text,css,c)=>{const e=el(tag,text,c);e.style.cssText=css;return e};
+  const still=matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const seen=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;seen.unobserve(e.target);if(!still)e.target.firstChild.animate([{width:"0%"},{width:e.target.firstChild.style.width}],{duration:1200,easing:"ease-out"})}),{threshold:1});
+  const meter=(pct,h)=>{const m=styled("span",null,"display:block;height:"+h+"px;border-radius:9px;overflow:hidden;background:var(--border)");m.append(styled("span",null,"display:block;height:100%;background:var(--ok);width:"+pct+"%"));seen.observe(m);return m};
+  const stat=(s,r)=>P.ch?.[s+" › "+r.name]||[0,0];
+  const mastery=(s,r)=>{const [n,ok]=stat(s,r);return n?ok/n*Math.min(n/10,1):0};
   const names=Object.keys(data);
-  names.forEach(n=>tabs.append(btn(n,()=>show(n))));
-  v.replaceChildren(head,tabs,list);
-  show(names.includes(gstSub)?gstSub:names[0]);
+  const ready=Object.fromEntries(names.map(s=>{const rows=data[s].rows;return[s,rows.reduce((a,r)=>a+r.avg*mastery(s,r),0)/rows.reduce((a,r)=>a+r.avg,0)*100]}));
+  const total=Math.round(names.reduce((a,s)=>a+ready[s],0)/names.length);
+  const weak=names.flatMap(s=>data[s].rows.map(r=>({s,r,w:r.avg*(1-mastery(s,r))}))).sort((a,b)=>b.w-a.w)[0];
+  const play=(label,s,r,topic,count,c)=>{const b=btn(label,async()=>{
+    b.disabled=true;
+    try{
+      const qs=(await bank.get(s)).filter(q=>q.chId===r.id&&(!topic||q.topic===topic)&&(count||isGst(q)));
+      if(stack[stack.length-1]===screen){if(qs.length)run(count?chooseQuestions(qs,count):mix(qs),false,0);else alert("কোনো প্রশ্ন পাওয়া যায়নি।")}
+    }catch(e){alert("লোড করা যায়নি: "+(e.code||e.message))}
+    b.disabled=false},c);return b};
+
+  const ring=styled("div",null,"width:180px;height:180px;margin:12px auto;position:relative");
+  ring.innerHTML='<svg width="180" height="180" viewBox="0 0 180 180" aria-hidden="true"><g fill="none" stroke-width="16" transform="rotate(-90 90 90)"><circle cx="90" cy="90" r="72" stroke="var(--border)"/><circle cx="90" cy="90" r="72" stroke="var(--ok)" stroke-dasharray="452" stroke-dashoffset="'+(452-4.52*total)+'"/></g></svg>';
+  if(!still)ring.querySelectorAll("circle")[1].animate([{strokeDashoffset:452},{strokeDashoffset:452-4.52*total}],{duration:1400,easing:"ease-out"});
+  ring.append(add(styled("div",null,"position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"),styled("b",bn(total)+"%","font-size:42px;line-height:1.1"),el("span","তৈরি")));
+
+  const chapters=el("div");chapters.hidden=true;
+  const showChapters=s=>{
+    gstSub=s;
+    const rows=[...data[s].rows].sort((a,b)=>b.avg-a.avg);
+    chapters.replaceChildren(el("h3",s+" · বেশি আসে আগে"),...rows.map(r=>add(el("details",null,"card pickbox"),
+      add(el("summary"),el("b",r.name),meter(mastery(s,r)*100,8)),
+      play("বিগত প্রশ্ন · "+bn(r.n),s,r,null,0,"main"),
+      ...(r.topics||[]).map(x=>play(x.name+" · "+bn(x.n),s,r,x.id,0)))));
+    chapters.hidden=false;chapters.scrollIntoView({behavior:still?"auto":"smooth"});
+  };
+  const subjects=names.map(s=>{const b=btn(null,()=>showChapters(s),"card");add(b,add(styled("span",null,"display:flex;justify-content:space-between"),el("b",s),el("span",bn(Math.round(ready[s]))+"%")),meter(ready[s],12));return b});
+  if(!data["উচ্চতর গণিত".normalize()]&&!data["জীববিজ্ঞান".normalize()])subjects.push(el("div","গণিত / জীববিজ্ঞান: প্রশ্ন নেই","muted"));
+  const actions=add(el("div",null,"grid"),
+    btn("পড়ো",()=>showChapters(gstSub&&data[gstSub]?gstSub:weak.s)),
+    play("অনুশীলন করো",weak.s,weak.r,null,10,"main"));
+  const todo=[play(weak.r.name+" দুর্বল · ১০ প্রশ্ন",weak.s,weak.r,null,10,"card")];
+  if(due().length)todo.push(btn("আজ রিভিশন · "+bn(due().length)+"টি ভুল প্রশ্ন",()=>go(wrong),"card"));
+  todo.push(btn("গুচ্ছ মডেল টেস্ট দাও",()=>{P.model=PRESETS["জিএসটি ‘এ’"];go(model)},"card"));
+  v.replaceChildren(head,ring,...subjects,actions,el("h2","আজ তোমার করণীয়"),...todo,chapters);
 }
 function chooseQuestions(list,n){
   const m=seenMap(),wrongIds=new Set(P.wrong),age=Object.fromEntries(Object.keys(m).map((id,k)=>[id,k]));
