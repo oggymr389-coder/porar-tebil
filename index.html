@@ -21,15 +21,16 @@ button.tbtn{background:#d9822b;border-color:#d9822b;color:#1a1200;font-weight:70
 .topics .sb{margin-left:26px;font-size:16px;border-left:4px solid #3b6fe0}
 .topics .empty{opacity:.5;cursor:default}
 .ask.topics>.main{flex:none}
-#buddy{position:fixed;right:max(6px,env(safe-area-inset-right));bottom:12px;z-index:6;width:112px;height:140px;padding:0;margin:0;border:0;background:none;cursor:pointer}
-#buddy:active{transform:none!important}
-#bsay{position:fixed;right:12px;bottom:154px;z-index:7;max-width:min(260px,72vw);background:var(--card);color:var(--text);border:1px solid var(--accent);border-radius:16px 16px 4px 16px;padding:8px 14px;font-size:16px;box-shadow:0 4px 16px #0004}
-body.buddy-on{padding-bottom:170px}
-#buddy{transition:width .25s,height .25s}
-#buddy.open{width:210px;height:262px}
+#buddy{position:fixed;right:max(6px,env(safe-area-inset-right));bottom:12px;z-index:6;width:210px;height:262px;padding:0;margin:0;border:0;background:none;cursor:pointer;pointer-events:none;transform-origin:100% 100%;transform:scale(.534);-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#buddy>*{pointer-events:auto}
+#buddy:focus:not(:focus-visible){outline:none}
+#buddy.open{transform:scale(1)}
+@media(prefers-reduced-motion:no-preference){#buddy{transition:transform .45s cubic-bezier(.34,1.4,.5,1)}#bsay:not([hidden]){animation:bin .25s ease-out}@keyframes bin{from{opacity:0;transform:translateY(12px) scale(.94)}}}
+#bsay{position:fixed;right:12px;bottom:154px;z-index:7;max-width:min(260px,72vw);background:var(--card);color:var(--text);border:1px solid var(--accent);border-radius:16px 16px 4px 16px;padding:8px 14px;font-size:16px;box-shadow:0 4px 16px #0004;transform-origin:100% 100%}
 #bsay.ask2{width:min(300px,calc(100vw - 24px));max-width:none;bottom:280px;padding:12px 14px}
 #bsay .bar{margin-top:8px}#bsay button{margin:0;text-align:center;padding:6px 10px}
-@media(max-width:600px){#buddy{bottom:calc(72px + env(safe-area-inset-bottom));width:92px;height:116px}#bsay{bottom:calc(192px + env(safe-area-inset-bottom))}#buddy.open{width:180px;height:226px}#bsay.ask2{bottom:calc(306px + env(safe-area-inset-bottom))}body.buddy-on{padding-bottom:210px}}
+body.buddy-on{padding-bottom:170px}
+@media(max-width:600px){#buddy{bottom:calc(72px + env(safe-area-inset-bottom));width:180px;height:226px;transform:scale(.512)}#buddy.open{transform:scale(1)}#bsay{bottom:calc(192px + env(safe-area-inset-bottom))}#bsay.ask2{bottom:calc(306px + env(safe-area-inset-bottom))}body.buddy-on{padding-bottom:210px}}
 </style>
 </head>
 <body>
@@ -1082,7 +1083,7 @@ function setup(name){return async function screen(){
 function run(list,exam,neg,secs){
   if(live){if(!confirm("চলমান পরীক্ষা বাতিল করবেন?"))return;live=0}
   clearInterval(timer);
-  const picked=[],start=Date.now();let view="card",filter="all",stats,popped=false,i=0,over=false,left=secs||list.length*45;
+  const picked=[],dropped=[],start=Date.now();let view="card",filter="all",stats,popped=false,i=0,over=false,left=secs||list.length*45;
   const end=Date.now()+left*1000;
   const clock=el("b");
   const tick=()=>clock.textContent=exam&&!over?bn(Math.floor(left/60))+" মিনিট "+bn(left%60)+" সেকেন্ড":"";
@@ -1134,6 +1135,7 @@ function run(list,exam,neg,secs){
   }
   const match=(k,f)=>f==="all"||(f==="skip"?picked[k]==null:picked[k]!=null&&picked[k]!==list[k].answer);
   function draw(){
+    draw.help=null;
     if(over&&view==="card")return card();
     const ids=list.map((x,k)=>k).filter(k=>!over||match(k,filter));
     const chips=over?[btn("← রেজাল্ট",()=>{view="card";draw()},"mini"),add(el("div",null,"filters"),...[["all","সব"],["wrong","ভুল"],["skip","স্কিপ"]].map(([f,t])=>{
@@ -1155,7 +1157,13 @@ function run(list,exam,neg,secs){
     const opts=q.options.map((o,j)=>{
       const cls=shown()?(j===q.answer?" ok":j===picked[i]?" no":""):(j===picked[i]?" sel":"");
       const anim=fx&&(j===picked[i]?(shown()&&j!==q.answer?" shake":" pop"):"");
-      return add(btn(null,()=>{if(shown())return;picked[i]=j;if(!exam){record(i);save();j===q.answer?play(660,880):play(220);cheer(j===q.answer)}else play(440);fx="pop";draw()},"opt"+cls+(anim||"")),el("i",K[j]),el("span",o+(shown()&&j===q.answer?" ✓":cls===" no"?" ✗":"")))});
+      const b=add(btn(null,()=>{if(shown())return;picked[i]=j;if(!exam){record(i);save();j===q.answer?play(660,880):play(220);cheer(j===q.answer)}else play(440);fx="pop";draw()},"opt"+cls+(anim||"")),el("i",K[j]),el("span",o+(shown()&&j===q.answer?" ✓":cls===" no"?" ✗":"")));
+      if(dropped[i]===j&&!shown()){b.disabled=true;b.style.opacity=".35"}
+      return b});
+    draw.help=()=>({q,done:shown(),hinted:dropped[i]!=null,marked:note!=null,
+      hint:()=>{const w=q.options.map((o,j)=>j).filter(j=>j!==q.answer&&j!==picked[i]);dropped[i]=w[Math.floor(Math.random()*w.length)];draw()},
+      star:()=>{P.marks=P.marks||{};P.marks[q.id]="";save();draw()},
+      next:at<ids.length-1?()=>{i=ids[at+1];draw();scrollTo(0,0)}:null});
     const prev=btn("← আগের প্রশ্ন",()=>{i=ids[at-1];draw()}),next=btn("পরের প্রশ্ন →",()=>{i=ids[at+1];draw()});
     prev.disabled=at===0;next.hidden=at===ids.length-1;
     const dots=el("div",null,"dots");
@@ -1291,13 +1299,26 @@ function proposals(){
   out.push(["অনেকক্ষণ পড়লে ৫ মিনিট বিরতি দরকার। নেবে?",()=>{say("ঠিক আছে, পানি খেয়ে আসো। ৫ মিনিট পরে ডাকব 💧");clearTimeout(breakTimer);breakTimer=setTimeout(()=>{if(buddy&&!buddyBtn.hidden){buddy.set("wave",3);say("বিরতি শেষ! চলো আবার বসি 📚",8000)}},3e5)}]);
   return out;
 }
+/* প্রশ্নের পাতায় প্রস্তাব শুধু সামনের প্রশ্নটা নিয়ে */
+function questionHelp(h){
+  const out=[];
+  if(!h.done){
+    if(!h.hinted)out.push(["একটা ভুল অপশন বাদ দিয়ে দেব?",()=>{h.hint();say("একটা বাদ দিলাম। বাকিটা তোমার হাতে 😉")}]);
+  }else{
+    if(h.q.explanation)out.push(["ব্যাখ্যাটা খুলে দেখাব?",()=>noteSheet(h.q)]);
+  }
+  if(!h.marked)out.push(["পরে আবার দেখার জন্য প্রশ্নটায় তারা দিয়ে রাখব?",()=>{h.star();say("তারা দিয়ে রাখলাম ⭐")}]);
+  if(h.done&&h.next)out.push(["পরের প্রশ্নে যাই?",h.next]);
+  if(user&&!h.done)out.push(["আটকে গেলে বন্ধুদের কাছে সাহায্য চাইবে?",()=>shareQuestion(h.q)]);
+  return out;
+}
 function closeTalk(){
   if(!buddyBtn?.classList.contains("open"))return;
   buddyBtn.classList.remove("open");bsay.classList.remove("ask2");bsay.hidden=true;
 }
 function showProposal(lead){
   const item=queue.shift();
-  if(!item){closeTalk();return say("ঠিক আছে, যখন মন চায় ডেকো 🙂")}
+  if(!item){closeTalk();return say(stack[stack.length-1].help?"ঠিক আছে, মন দিয়ে সমাধান করো 🙂":"ঠিক আছে, যখন মন চায় ডেকো 🙂")}
   clearTimeout(sayTimer);
   buddyBtn.classList.add("open");bsay.classList.add("ask2");bsay.hidden=false;
   bsay.replaceChildren(el("div",(lead||"")+item[0]),add(el("div",null,"bar"),
@@ -1306,7 +1327,13 @@ function showProposal(lead){
 }
 function talk(){
   if(buddyBtn.classList.contains("open"))return closeTalk();
-  queue=proposals();refused=0;buddy.set("wave",1.8);showProposal(lines()[0]+"। ".slice(/[!।?🎉]$/u.test(lines()[0])?1:0));
+  refused=0;buddy.set("wave",1.8);
+  const top=stack[stack.length-1];
+  if(top.help!==undefined){
+    if(!top.help)return say("ফলাফলটা দেখে নাও, তারপর ভুলগুলো ধরব।");
+    queue=questionHelp(top.help());return showProposal();
+  }
+  queue=proposals();showProposal(lines()[0]+"। ".slice(/[!।?🎉]$/u.test(lines()[0])?1:0));
 }
 addEventListener("pointerdown",e=>{if(!bsay.contains(e.target)&&!buddyBtn?.contains(e.target))closeTalk()});
 addEventListener("keydown",e=>{if(e.key==="Escape")closeTalk()});
