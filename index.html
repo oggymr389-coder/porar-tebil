@@ -81,6 +81,30 @@ const ask=(msg,yes)=>new Promise(done=>{
   document.body.append(d);d.showModal();
 });
 const closeAsk=()=>document.querySelectorAll("dialog.ask").forEach(d=>d.close());
+/* খাতার মতো সাজানো ব্যাখ্যা: প্রতি বাক্য আলাদা লাইনে, সমান চিহ্নের ধাপ নিচে নিচে */
+function noteLines(text){
+  const clean=String(text).replace(/রুট\s*(?:ওভার)?\s*/g,"√").replace(/\bsqrt\b\s*/g,"√").replace(/\s*\*\s*/g," × ").replace(/\^2(?!\d)/g,"²").replace(/\^3(?!\d)/g,"³").replace(/->/g,"→");
+  return clean.split(/।|\n+/).map(s=>s.trim()).filter(Boolean).flatMap(s=>{
+    s=s.replace(/^(তাই|অতএব|সুতরাং)[,:]?\s*/,"∴ ");
+    const parts=s.split(/\s*(?<![<>!≤≥=])=(?!=)\s*/);
+    if(parts.length<3)return[{s}];
+    return[{s:parts[0]+" = "+parts[1]},...parts.slice(2).map(x=>({s:"= "+x,in:true}))];
+  });
+}
+function noteSheet(q){
+  closeAsk();
+  const d=document.createElement("dialog");d.className="ask";
+  d.style.cssText="width:min(560px,94vw);max-height:85vh;text-align:left";
+  const page=document.createElement("div");
+  page.style.cssText="background:repeating-linear-gradient(var(--card) 0 35px,var(--border) 35px 36px);line-height:36px;padding:0 0 0 12px;border-left:3px solid var(--ring);overflow-wrap:anywhere;background-attachment:local";
+  const row=(s,css)=>{const x=document.createElement("div");x.textContent=s;x.style.cssText=css||"";page.append(x)};
+  row("ব্যাখ্যা","font-weight:700;color:var(--accent)");
+  noteLines(q.explanation).forEach(l=>row(l.s,l.in?"padding-left:2.5em":""));
+  row("✔ উত্তর: "+q.options[q.answer],"font-weight:700;color:var(--ok)");
+  const x=document.createElement("button");x.textContent="বন্ধ করুন";x.style.marginTop="12px";x.onclick=()=>d.close();
+  d.append(page,x);d.onclose=()=>d.remove();d.onclick=e=>{if(e.target===d)d.close()};
+  document.body.append(d);d.showModal();
+}
 /* পাতা বদল ও ব্যাক বাটন */
 const stack=[home];
 function paint(){
@@ -1127,7 +1151,7 @@ function run(list,exam,neg,secs){
     const dots=el("div",null,"dots");
     ids.forEach(k=>{const x=list[k];dots.append(btn(bn(k+1),()=>{i=k;draw()},(picked[k]==null?"":over||!exam?(picked[k]===x.answer?"right":"wrong"):"done")+(k===i?" now":"")))});
     v.replaceChildren(...chips,add(el("div",null,"bar"),el("span","প্রশ্ন "+bn(i+1)+" / "+bn(list.length)),clock),el("div",q.q,"card"),...(q.src?[el("p","সূত্র: "+q.src,"muted")]:[]),...opts,
-      ...(shown()&&q.explanation?[el("p","ব্যাখ্যা: "+q.explanation,"muted")]:[]),add(el("div",null,"bar"),prev,next),...extra,dots,
+      ...(shown()&&q.explanation?[btn("📖 ব্যাখ্যা",()=>noteSheet(q),"main")]:[]),add(el("div",null,"bar"),prev,next),...extra,dots,
       ...(over?[]:[btn("শেষ করুন",async()=>{
         const rest=list.filter((x,k)=>picked[k]==null).length;
         if(await ask("শেষ করবেন?"+(rest?"\n"+bn(rest)+"টি প্রশ্নের উত্তর দেওয়া বাকি।":""),"শেষ করুন"))finish()},"main")]));
