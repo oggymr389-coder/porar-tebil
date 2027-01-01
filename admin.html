@@ -417,7 +417,7 @@ $("tsave").onclick=async()=>{
     while(done<todo.length){
       const w=F.writeBatch(db),part=todo.slice(done,done+400);
       part.forEach(x=>{const r=plan?plan.get(x.id):manual,{c,t,s}=find3(r.chId,r.topic,r.sub);
-        w.update(F.doc(db,"questions",x.id),{subject:c.subject,chapter:c.name,paper:c.paper,chId:c.id,topic:t?t.id:F.deleteField(),sub:s?s.id:F.deleteField(),at:F.serverTimestamp()})});
+        w.update(F.doc(db,"questions",x.id),{subject:c.subject,chapter:c.name,paper:c.paper,chId:c.id,topic:t?t.id:F.deleteField(),sub:s?s.id:F.deleteField(),...(r.src?{src:r.src}:{}),at:F.serverTimestamp()})});
       await w.commit();done+=part.length;
     }
     todo.forEach(x=>{sel.delete(x.id);plan?.delete(x.id)});
