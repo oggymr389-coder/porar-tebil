@@ -1,6 +1,6 @@
 // "পড়ো" অংশ: শুধু রিভিশন নোট, কোনো পরীক্ষা নেই। নোট থাকে notes.json-এ {"টপিক কোড":{title,stars,count,formulas,patterns,traps,diagram}}
 export function makeReader({F,db,SYL,sylReady,v,el,add,btn,go}){
-  const subject="পদার্থবিজ্ঞান".normalize();
+  const groups=[["পদার্থবিজ্ঞান",1,"১ম"],["জীববিজ্ঞান",1,"১ম"],["জীববিজ্ঞান",2,"২য়"]];
   const bn=n=>String(n).replace(/\d/g,d=>"০১২৩৪৫৬৭৮৯"[d]);
   let loading;
   const load=()=>loading||(loading=Promise.all([
@@ -30,10 +30,11 @@ export function makeReader({F,db,SYL,sylReady,v,el,add,btn,go}){
     try{
       const [notes]=await load();
       if(!here.isConnected)return;
-      v.replaceChildren(el("h2","পড়ো: পদার্থবিজ্ঞান ১ম পত্র"),...SYL.filter(c=>c.subject.normalize()===subject&&c.paper===1).map(c=>{
-        const done=c.topics.filter(t=>notes[t.id]).length;
-        return add(btn(null,()=>go(chapterPage(c,notes)),"card"),el("b",c.no+". "+c.name),el("div",done?bn(done)+"টি টপিকের নোট":"নোট বাকি","muted"));
-      }));
+      v.replaceChildren(...groups.flatMap(([subject,paper,label])=>[el("h2","পড়ো: "+subject+" "+label+" পত্র"),
+        ...SYL.filter(c=>c.subject.normalize()===subject.normalize()&&c.paper===paper).map(c=>{
+          const done=c.topics.filter(t=>notes[t.id]).length;
+          return add(btn(null,()=>go(chapterPage(c,notes)),"card"),el("b",c.no+". "+c.name),el("div",done?bn(done)+"টি টপিকের নোট":"নোট বাকি","muted"));
+        })]));
     }catch(e){if(here.isConnected)v.replaceChildren(el("p","নোট লোড করা যায়নি: "+e.message))}
   };
 }
