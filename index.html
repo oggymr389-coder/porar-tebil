@@ -900,20 +900,33 @@ function gstReport(data,play,again){
   days.forEach(d=>week.append(css("div",null,"flex:1;border-radius:5px;background:"+(d.x.n?"var(--accent)":"var(--border)")+";height:"+Math.max(6,Math.min(100,d.x.n/goal*100))+"%")));
   box.append(chart,el("div","শেষ ৭ দিন","muted"),week);
 
-  /* শেষ ৭ দিনের শ্রম চার ঘরে */
-  const names=["এখনই ধরো","ধরে রাখো","পরে দেখো","সময় কমাও","যাচাই বাকি"],colors=["var(--bad)","var(--ok)","#d99a1e","var(--ring)","var(--muted)"],share=[0,0,0,0,0];
-  days.forEach(d=>Object.entries(d.x.c).forEach(([id,n])=>{const x=info.get(id);if(x)share[x.q<0?4:x.q]+=n}));
-  const sum=share.reduce((s,n)=>s+n,0);
-  box.append(el("h2","শ্রম কোথায় যাচ্ছে"));
-  if(!sum)box.append(el("p","প্রশ্ন করলেই এখানে দেখা যাবে।","muted"));
-  else{
-    const stack4=css("div",null,"display:flex;height:22px;border-radius:9px;overflow:hidden");
-    share.forEach((n,k)=>n&&stack4.append(css("div",null,"width:"+n/sum*100+"%;background:"+colors[k])));
-    box.append(stack4,...share.map((n,k)=>n?css("div","● "+names[k]+" "+bn(Math.round(n/sum*100))+"%","color:"+colors[k]):""));
-    if(share[3]/sum>=.4)box.append(el("div","⚠️ যা ভালো পারো আর কম আসে, সেটাই বেশি করছ।","card"));
+  /* গুরুত্বপূর্ণ অধ্যায় বাদ পড়ছে কিনা */
+  const ids={};
+  days.forEach(d=>Object.entries(d.x.c).forEach(([id,n])=>{if(info.has(id))ids[id]=(ids[id]||0)+n}));
+  let sum=0,main=0;
+  Object.entries(ids).forEach(([id,n])=>{sum+=n;if(info.get(id).imp)main+=n});
+  const imp=[...info.values()].filter(x=>x.imp);
+  box.append(el("h2","গুরুত্বপূর্ণ অধ্যায় হাতছাড়া হচ্ছে?"));
+  if(!sum)box.append(el("p","শেষ ৭ দিনে গুচ্ছের অধ্যায় থেকে কোনো প্রশ্ন করোনি।","card"));
+  else if(imp.length){
+    const pct=Math.round(main/sum*100),card=el("div",null,"card");card.style.whiteSpace="normal";
+    const track=css("div",null,"height:18px;border-radius:9px;overflow:hidden;background:#d99a1e;margin:8px 0");
+    track.append(css("div",null,"height:100%;width:"+pct+"%;background:var(--ok)"));
+    card.append(el("b",pct>=60?"✅ বেশির ভাগ পড়া ঠিক জায়গায় যাচ্ছে":"⚠️ কম গুরুত্বপূর্ণ অধ্যায়ে বেশি সময় যাচ্ছে"),track,
+      css("div","● গুরুত্বপূর্ণ অধ্যায়ে "+bn(main)+"টি প্রশ্ন","color:var(--ok)"),
+      css("div","● কম গুরুত্বপূর্ণ অধ্যায়ে "+bn(sum-main)+"টি প্রশ্ন","color:#d99a1e"));
+    box.append(card);
   }
+  if(!imp.length)box.append(el("p","এখনো কোনো অধ্যায় গুরুত্বপূর্ণ হিসেবে চিহ্নিত হয়নি।","muted"));
+  else{
+    const good=imp.filter(x=>x.q===1).length,weakN=imp.filter(x=>x.q===0).length,fresh=imp.filter(x=>x.q<0).length;
+    const left=weakN+fresh,daysLeft=Math.max(1,Math.ceil((new Date(2027,2,27)-Date.now())/864e5));
+    box.append(el("div","মোট গুরুত্বপূর্ণ অধ্যায় "+bn(imp.length)+"টি\n✅ ভালো পারো: "+bn(good)+"টি\n🔴 দুর্বল: "+bn(weakN)+"টি\n⚪ যথেষ্ট প্রশ্ন করোনি: "+bn(fresh)+"টি"+(left?"\n\nপরীক্ষার "+bn(daysLeft)+" দিন বাকি। সপ্তাহে অন্তত "+bn(Math.ceil(left/Math.max(1,daysLeft/7)))+"টি অধ্যায় আয়ত্তে আনতে হবে।":""),"card"));
+  }
+  const missed=imp.filter(x=>x.q<0&&!ids[x.r.id]).sort((x,y)=>y.r.avg-x.r.avg).slice(0,5);
+  if(missed.length)box.append(el("h2","৭ দিনে ছুঁয়েও দেখোনি"),...missed.map(x=>play(x.r.name+" · "+x.s,x.s,x.r,null,10,"card")));
   const hot=[...info.values()].filter(x=>x.q===0).sort((x,y)=>y.r.avg*(1-y.p)-x.r.avg*(1-x.p)).slice(0,3);
-  if(hot.length)box.append(el("h2","এখনই ধরো"),...hot.map(x=>{
+  if(hot.length)box.append(el("h2","আগে এই অধ্যায়গুলো ধরো"),...hot.map(x=>{
     const topic=(x.r.topics||[]).map(k=>{const [n,ok]=P.tp?.[k.id]||[0,0];return{k,n,p:n?ok/n:1}}).filter(k=>k.n>=3&&k.p<.7).sort((m,n)=>m.p-n.p)[0];
     return play(x.r.name+(topic?" › "+topic.k.name:"")+" · সঠিক "+bn(Math.round((topic?topic.p:x.p)*100))+"%",x.s,x.r,topic?.k.id,10,"card")}));
   return box;
