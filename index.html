@@ -21,6 +21,11 @@ button.tbtn{background:#d9822b;border-color:#d9822b;color:#1a1200;font-weight:70
 .topics .sb{margin-left:26px;font-size:16px;border-left:4px solid #3b6fe0}
 .topics .empty{opacity:.5;cursor:default}
 .ask.topics>.main{flex:none}
+#buddy{position:fixed;right:max(6px,env(safe-area-inset-right));bottom:12px;z-index:6;width:112px;height:140px;padding:0;margin:0;border:0;background:none;cursor:pointer}
+#buddy:active{transform:none!important}
+#bsay{position:fixed;right:12px;bottom:154px;z-index:7;max-width:min(260px,72vw);background:var(--card);color:var(--text);border:1px solid var(--accent);border-radius:16px 16px 4px 16px;padding:8px 14px;font-size:16px;box-shadow:0 4px 16px #0004}
+body.buddy-on{padding-bottom:170px}
+@media(max-width:600px){#buddy{bottom:calc(72px + env(safe-area-inset-bottom));width:92px;height:116px}#bsay{bottom:calc(192px + env(safe-area-inset-bottom))}body.buddy-on{padding-bottom:210px}}
 </style>
 </head>
 <body>
@@ -138,7 +143,7 @@ function stats(){
   const ring=el("div",null,"ring");ring.style.background="conic-gradient(#ffc83d "+Math.min(100,n*100/GOAL)+"%,#ffffff55 0)";
   ring.append(el("b",bn(n)+"/"+bn(GOAL)));
   const t=el("div");add(t,el("b","আজকের লক্ষ্য"),el("div",n>=GOAL?"লক্ষ্য পূরণ হয়েছে 🎉":"আর "+bn(GOAL-n)+"টি বাকি"),el("div","🔥 টানা "+bn(streak||0)+" দিন"));
-  h.replaceChildren(ring,t);
+  h.replaceChildren(ring,t);buddy?.glow(n/GOAL);
 }
 function home(){
   const top=add(el("div",null,"top"),add(el("div"),el("div","স্বাগতম"),el("b",myName())),add(el("div",null,"actions"),btn("👥",()=>go(friendsPage),"mini bell friends"),btn("🔔",()=>go(notifications),"mini bell"),add(btn(null,()=>go(account),"back profilebox"),medals(equipped().join(",")),avatar())));
@@ -1106,7 +1111,7 @@ function run(list,exam,neg,secs){
     save();
     const r=list.filter((q,k)=>picked[k]===q.answer).length, w=list.filter((q,k)=>picked[k]!=null&&picked[k]!==q.answer).length;
     stats={r,w,sk:list.length-r-w,score:r-w*neg,time:Math.round((Date.now()-start)/1000)};
-    i=0;view="card";play(523,659,784);if(stack[stack.length-1]===draw)paint();
+    i=0;view="card";play(523,659,784);celebrate(Math.round(Math.max(0,stats.score)/list.length*100));if(stack[stack.length-1]===draw)paint();
   }
   /* রেজাল্ট কার্ড */
   function card(){
@@ -1146,7 +1151,7 @@ function run(list,exam,neg,secs){
     const opts=q.options.map((o,j)=>{
       const cls=shown()?(j===q.answer?" ok":j===picked[i]?" no":""):(j===picked[i]?" sel":"");
       const anim=fx&&(j===picked[i]?(shown()&&j!==q.answer?" shake":" pop"):"");
-      return add(btn(null,()=>{if(shown())return;picked[i]=j;if(!exam){record(i);save();j===q.answer?play(660,880):play(220)}else play(440);fx="pop";draw()},"opt"+cls+(anim||"")),el("i",K[j]),el("span",o+(shown()&&j===q.answer?" ✓":cls===" no"?" ✗":"")))});
+      return add(btn(null,()=>{if(shown())return;picked[i]=j;if(!exam){record(i);save();j===q.answer?play(660,880):play(220);cheer(j===q.answer)}else play(440);fx="pop";draw()},"opt"+cls+(anim||"")),el("i",K[j]),el("span",o+(shown()&&j===q.answer?" ✓":cls===" no"?" ✗":"")))});
     const prev=btn("← আগের প্রশ্ন",()=>{i=ids[at-1];draw()}),next=btn("পরের প্রশ্ন →",()=>{i=ids[at+1];draw()});
     prev.disabled=at===0;next.hidden=at===ids.length-1;
     const dots=el("div",null,"dots");
@@ -1203,7 +1208,75 @@ onAuthStateChanged(auth,async u=>{
   startSocial();startPresence();
   const f=stack[stack.length-1];if(f===home||f===account||f===wrong||f===community||f===notifications||f===friendsPage||f===globalChat||f===badgePage||f===modPage)paint();
 });
+/* রোবট বন্ধু: আলাদা ফাইল থেকে আসে, না এলেও অ্যাপ আগের মতোই চলে */
+const BUDDY="টিমটিম";
+let buddy=null,buddyBtn=null,sayTimer,idleTimer,turn=0,rightRun=0,greeted=false;
+const buddyOff=()=>{try{return localStorage.getItem("buddy")==="off"}catch(e){return false}};
+const todayCount=()=>P.day===day()?P.today:0;
+const bsay=el("div");bsay.id="bsay";bsay.hidden=true;bsay.setAttribute("role","status");document.body.append(bsay);
+function say(text,ms){
+  if(!buddyBtn||buddyBtn.hidden)return;
+  bsay.textContent=text;bsay.hidden=false;clearTimeout(sayTimer);sayTimer=setTimeout(()=>bsay.hidden=true,ms||4500);
+}
+/* পড়ার অবস্থা দেখে কথা */
+function lines(){
+  const out=[],n=todayCount(),d=due().length;
+  out.push(n>=GOAL?"আজকের লক্ষ্য পূরণ! দারুণ 🎉":n?"আর "+bn(GOAL-n)+"টা করলেই আজকের লক্ষ্য পূরণ":"চলো, আজকের প্রথম প্রশ্নটা করি!");
+  if(d)out.push(bn(d)+"টা ভুল প্রশ্ন রিভিশনের অপেক্ষায় আছে");
+  const next=EXAMS.map(([name,date])=>[name,Math.round((Date.parse(date)-Date.parse(day()))/864e5)]).find(x=>x[1]>=0);
+  if(next)out.push(next[1]?next[0]+" পরীক্ষার আর "+bn(next[1])+" দিন। আমি সাথে আছি":"আজ "+next[0]+" পরীক্ষা। শুভকামনা!");
+  if(P.streak>1&&(P.day===day()||P.day===day(1)))out.push("টানা "+bn(P.streak)+" দিন! আলোটা নিভতে দিও না 🔥");
+  const weak=Object.entries(P.ch||{}).filter(([,x])=>x[0]>=5&&x[1]<x[0]).sort((a,b)=>a[1][1]/a[1][0]-b[1][1]/b[1][0])[0];
+  if(weak)out.push("“"+weak[0].split(" › ")[1]+"” অধ্যায়টা আরেকবার ঝালিয়ে নিই?");
+  return out;
+}
+function rest(){
+  clearTimeout(idleTimer);
+  idleTimer=setTimeout(()=>buddy?.set("sleep"),90000);
+}
+function wake(){if(buddy){if(buddy.mood==="sleep")buddy.set("idle");rest()}}
+addEventListener("pointerdown",wake,{passive:true});addEventListener("keydown",wake);
+function cheer(right){
+  if(!buddy)return;
+  wake();buddy.glow(todayCount()/GOAL);
+  rightRun=right?rightRun+1:0;
+  if(todayCount()===GOAL){buddy.set("party",2.4);say("আজকের লক্ষ্য পূরণ! 🎉")}
+  else if(right){buddy.set("happy",1.4);if(rightRun%5===0)say("টানা "+bn(rightRun)+"টা সঠিক! 🔥")}
+  else{buddy.set("sad",1.6);say("সমস্যা নেই, ব্যাখ্যাটা দেখে নাও 💪",2500)}
+}
+function celebrate(pct){
+  if(!buddy)return;
+  buddy.glow(todayCount()/GOAL);
+  setTimeout(()=>{placeBuddy();buddy.set(pct>=60?"party":"wave",2.4);say(pct>=80?"অসাধারণ ফল! 🏆":pct>=60?"ভালো করেছ! 🎉":"ভুলগুলো দেখে নিলে পরেরবার আরও ভালো হবে",6000)},50);
+}
+/* পরীক্ষা, চ্যাট ও অন্য বক্সের সময় রোবট সরে থাকে */
+function placeBuddy(){
+  if(!buddyBtn)return;
+  const hide=buddyOff()||!!live||!!v.querySelector(".composer,.create");
+  buddyBtn.hidden=hide;if(hide)bsay.hidden=true;
+  document.body.classList.toggle("buddy-on",!hide);
+}
+new MutationObserver(placeBuddy).observe(v,{childList:true});
+addEventListener("popstate",()=>setTimeout(placeBuddy));
+async function startBuddy(){
+  if(buddy||buddyOff())return placeBuddy();
+  try{
+    const {createBuddy}=await import("./robot.js");
+    if(buddy)return;
+    buddyBtn=el("button");buddyBtn.type="button";buddyBtn.id="buddy";buddyBtn.setAttribute("aria-label",BUDDY+", তোমার পড়ার সঙ্গী");
+    document.body.append(buddyBtn);
+    buddy=createBuddy(buddyBtn);
+    buddyBtn.onclick=()=>{const l=lines();buddy.set("wave",1.8);say(l[turn++%l.length])};
+    placeBuddy();rest();buddy.glow(todayCount()/GOAL);
+    setTimeout(()=>{if(greeted)return;greeted=true;buddy.set("wave",2.4);say("আমি "+BUDDY+"! "+lines()[0],6000)},900);
+  }catch(e){console.warn(e);buddyBtn?.remove();buddyBtn=null;buddy=null}
+}
+const bset=el("select");bset.id="buddyset";bset.add(new Option("দেখান",""));bset.add(new Option("লুকান","off"));bset.value=buddyOff()?"off":"";
+bset.onchange=()=>{try{localStorage.setItem("buddy",bset.value)}catch(e){}startBuddy()};
+$("sound").closest(".card").after(add(el("div",null,"card"),Object.assign(el("label","রোবট বন্ধু "+BUDDY),{htmlFor:"buddyset"}),bset));
+
 paint();
+startBuddy();
 </script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
