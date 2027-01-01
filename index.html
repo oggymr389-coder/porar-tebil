@@ -25,7 +25,11 @@ button.tbtn{background:#d9822b;border-color:#d9822b;color:#1a1200;font-weight:70
 #buddy:active{transform:none!important}
 #bsay{position:fixed;right:12px;bottom:154px;z-index:7;max-width:min(260px,72vw);background:var(--card);color:var(--text);border:1px solid var(--accent);border-radius:16px 16px 4px 16px;padding:8px 14px;font-size:16px;box-shadow:0 4px 16px #0004}
 body.buddy-on{padding-bottom:170px}
-@media(max-width:600px){#buddy{bottom:calc(72px + env(safe-area-inset-bottom));width:92px;height:116px}#bsay{bottom:calc(192px + env(safe-area-inset-bottom))}body.buddy-on{padding-bottom:210px}}
+#buddy{transition:width .25s,height .25s}
+#buddy.open{width:210px;height:262px}
+#bsay.ask2{width:min(300px,calc(100vw - 24px));max-width:none;bottom:280px;padding:12px 14px}
+#bsay .bar{margin-top:8px}#bsay button{margin:0;text-align:center;padding:6px 10px}
+@media(max-width:600px){#buddy{bottom:calc(72px + env(safe-area-inset-bottom));width:92px;height:116px}#bsay{bottom:calc(192px + env(safe-area-inset-bottom))}#buddy.open{width:180px;height:226px}#bsay.ask2{bottom:calc(306px + env(safe-area-inset-bottom))}body.buddy-on{padding-bottom:210px}}
 </style>
 </head>
 <body>
@@ -1111,7 +1115,7 @@ function run(list,exam,neg,secs){
     save();
     const r=list.filter((q,k)=>picked[k]===q.answer).length, w=list.filter((q,k)=>picked[k]!=null&&picked[k]!==q.answer).length;
     stats={r,w,sk:list.length-r-w,score:r-w*neg,time:Math.round((Date.now()-start)/1000)};
-    i=0;view="card";play(523,659,784);celebrate(Math.round(Math.max(0,stats.score)/list.length*100));if(stack[stack.length-1]===draw)paint();
+    i=0;view="card";play(523,659,784);if(!exam)celebrate(Math.round(Math.max(0,stats.score)/list.length*100));if(stack[stack.length-1]===draw)paint();
   }
   /* রেজাল্ট কার্ড */
   function card(){
@@ -1164,6 +1168,7 @@ function run(list,exam,neg,secs){
     const now=dots.children[at];dots.scrollLeft=now.offsetLeft-(dots.clientWidth-now.offsetWidth)/2;
     fx="";
   }
+  draw.quiet=exam;
   go(draw);
   if(exam){live=stack.length-1;timer=setInterval(()=>{left=Math.max(0,Math.round((end-Date.now())/1000));tick();if(left<=0)finish()},1000)}
 }
@@ -1210,12 +1215,13 @@ onAuthStateChanged(auth,async u=>{
 });
 /* রোবট বন্ধু: আলাদা ফাইল থেকে আসে, না এলেও অ্যাপ আগের মতোই চলে */
 const BUDDY="টিমটিম";
-let buddy=null,buddyBtn=null,sayTimer,idleTimer,turn=0,rightRun=0,greeted=false;
+let buddy=null,buddyPage=null,buddyBtn=null,sayTimer,idleTimer,rightRun=0,greeted=false;
 const buddyOff=()=>{try{return localStorage.getItem("buddy")==="off"}catch(e){return false}};
 const todayCount=()=>P.day===day()?P.today:0;
 const bsay=el("div");bsay.id="bsay";bsay.hidden=true;bsay.setAttribute("role","status");document.body.append(bsay);
 function say(text,ms){
   if(!buddyBtn||buddyBtn.hidden)return;
+  closeTalk();
   bsay.textContent=text;bsay.hidden=false;clearTimeout(sayTimer);sayTimer=setTimeout(()=>bsay.hidden=true,ms||4500);
 }
 /* পড়ার অবস্থা দেখে কথা */
@@ -1242,17 +1248,75 @@ function cheer(right){
   rightRun=right?rightRun+1:0;
   if(todayCount()===GOAL){buddy.set("party",2.4);say("আজকের লক্ষ্য পূরণ! 🎉")}
   else if(right){buddy.set("happy",1.4);if(rightRun%5===0)say("টানা "+bn(rightRun)+"টা সঠিক! 🔥")}
-  else{buddy.set("sad",1.6);say("সমস্যা নেই, ব্যাখ্যাটা দেখে নাও 💪",2500)}
+  else{
+    wrongRun++;
+    /* মাঝে মাঝে খোঁচা; পরপর ৩টা ভুলে শুধু সাহস */
+    if(wrongRun<3&&Math.random()<.4){buddy.set("happy",1.4);say(TEASE[Math.floor(Math.random()*TEASE.length)],3000)}
+    else{buddy.set("sad",1.6);say(wrongRun>=3?"কঠিন যাচ্ছে, তাই না? ব্যাখ্যাটা ধীরে পড়ো, আমি আছি 🤝":"সমস্যা নেই, ব্যাখ্যাটা দেখে নাও 💪",3000)}
+  }
+  if(right)wrongRun=0;
 }
 function celebrate(pct){
   if(!buddy)return;
   buddy.glow(todayCount()/GOAL);
   setTimeout(()=>{placeBuddy();buddy.set(pct>=60?"party":"wave",2.4);say(pct>=80?"অসাধারণ ফল! 🏆":pct>=60?"ভালো করেছ! 🎉":"ভুলগুলো দেখে নিলে পরেরবার আরও ভালো হবে",6000)},50);
 }
+/* প্রস্তাব: পড়ার অবস্থা অনুযায়ী, জরুরিটা আগে */
+const TEASE=["ওটা কি আন্দাজে ছিল? 👀","অপশনটা দেখতে সুন্দর ছিল, মানছি 😄","হারিকেনটা একটু বাড়িয়ে ধরব? 🏮","এই প্রশ্নের সাথে কাল আবার দেখা হবে 😏","আত্মবিশ্বাস ছিল একশতে একশ, উত্তরটা শুধু অন্য ঘরে 😜"];
+const TIPS=["২৫ মিনিট পড়ে ৫ মিনিট বিরতি নাও।","ভুল প্রশ্নের ব্যাখ্যাটা নিজের ভাষায় একবার বলো।","বই বন্ধ করে মনে করার চেষ্টা করলে বেশি মনে থাকে।","রাত জাগার চেয়ে ভালো ঘুম পরীক্ষায় বেশি কাজে দেয়।"];
+let wrongRun=0,queue=[],refused=0,breakTimer;
+async function startSet(subject,chapter){
+  say("প্রশ্ন আনছি…",8000);
+  const from=stack[stack.length-1];
+  try{
+    await sylReady;const qs=(await bank.get(subject)).filter(q=>!chapter||q.chapter===chapter);
+    if(stack[stack.length-1]!==from)return;
+    if(!qs.length)return say("এখানে এখনো প্রশ্ন নেই 😕");
+    bsay.hidden=true;run(chooseQuestions(qs,10),false,0);
+  }catch(e){say("প্রশ্ন আনা গেল না। একটু পরে আবার চেষ্টা করি।")}
+}
+function proposals(){
+  const out=[],d=due(),stars=Object.keys(P.marks||{});
+  const open=(label,ids)=>async()=>{try{const l=await byIds(ids.slice(0,10));if(l.length){bsay.hidden=true;run(mix(l),false,0)}else say("প্রশ্নগুলো আর পাওয়া যাচ্ছে না।")}catch(e){say(label+" আনা গেল না।")}};
+  if(d.length)out.push([bn(d.length)+"টা ভুল প্রশ্ন অপেক্ষা করছে। এখনই ঝালিয়ে নিই?",open("রিভিশন",d)]);
+  const weak=Object.entries(P.ch||{}).filter(([,x])=>x[0]>=5&&x[1]<x[0]).sort((a,b)=>a[1][1]/a[1][0]-b[1][1]/b[1][0])[0];
+  if(weak){const [sub,ch]=weak[0].split(" › ");out.push(["“"+ch+"” একটু দুর্বল লাগছে। ১০টা প্রশ্ন করবে?",()=>startSet(sub,ch)])}
+  const least=SUBJECTS.slice(0,4).map(x=>x[0].normalize()).sort((a,b)=>(P.by?.[a]?.[0]||0)-(P.by?.[b]?.[0]||0))[0];
+  out.push([least+" তুলনায় কম হয়েছে। ১০টা প্রশ্নে বসবে?",()=>startSet(least)]);
+  if(stars.length)out.push(["তারা দেওয়া প্রশ্নগুলো একবার দেখবে?",open("প্রশ্ন",stars)]);
+  out.push(["একটা মডেল টেস্ট হয়ে যাক? ভেতরে কিন্তু আমি যাব না 😅",()=>go(model)]);
+  out.push(["গুচ্ছের প্রস্তুতি কতদূর, দেখবে?",()=>go(gstPage)]);
+  out.push(["সূত্রগুলো একবার চোখ বুলাবে?",()=>go(formulas)]);
+  out.push(["একটা পড়ার টিপস শুনবে?",()=>say(TIPS[Math.floor(Math.random()*TIPS.length)],7000)]);
+  out.push(["অনেকক্ষণ পড়লে ৫ মিনিট বিরতি দরকার। নেবে?",()=>{say("ঠিক আছে, পানি খেয়ে আসো। ৫ মিনিট পরে ডাকব 💧");clearTimeout(breakTimer);breakTimer=setTimeout(()=>{if(buddy&&!buddyBtn.hidden){buddy.set("wave",3);say("বিরতি শেষ! চলো আবার বসি 📚",8000)}},3e5)}]);
+  return out;
+}
+function closeTalk(){
+  if(!buddyBtn?.classList.contains("open"))return;
+  buddyBtn.classList.remove("open");bsay.classList.remove("ask2");bsay.hidden=true;
+}
+function showProposal(lead){
+  const item=queue.shift();
+  if(!item){closeTalk();return say("ঠিক আছে, যখন মন চায় ডেকো 🙂")}
+  clearTimeout(sayTimer);
+  buddyBtn.classList.add("open");bsay.classList.add("ask2");bsay.hidden=false;
+  bsay.replaceChildren(el("div",(lead||"")+item[0]),add(el("div",null,"bar"),
+    btn("না",()=>{buddy.set("sad",.8);if(++refused>=4)queue=[];showProposal("আচ্ছা। তাহলে, ")}),
+    btn("হ্যাঁ",()=>{closeTalk();bsay.hidden=true;buddy.set("happy",1.4);item[1]()},"main")));
+}
+function talk(){
+  if(buddyBtn.classList.contains("open"))return closeTalk();
+  queue=proposals();refused=0;buddy.set("wave",1.8);showProposal(lines()[0]+"। ".slice(/[!।?🎉]$/u.test(lines()[0])?1:0));
+}
+addEventListener("pointerdown",e=>{if(!bsay.contains(e.target)&&!buddyBtn?.contains(e.target))closeTalk()});
+addEventListener("keydown",e=>{if(e.key==="Escape")closeTalk()});
 /* পরীক্ষা, চ্যাট ও অন্য বক্সের সময় রোবট সরে থাকে */
 function placeBuddy(){
   if(!buddyBtn)return;
-  const hide=buddyOff()||!!live||!!v.querySelector(".composer,.create");
+  const top=stack[stack.length-1];
+  const hide=buddyOff()||!!live||top===model||!!top.quiet||!!v.querySelector(".composer,.create");
+  if(hide||top!==buddyPage)closeTalk();
+  buddyPage=top;
   buddyBtn.hidden=hide;if(hide)bsay.hidden=true;
   document.body.classList.toggle("buddy-on",!hide);
 }
@@ -1266,7 +1330,7 @@ async function startBuddy(){
     buddyBtn=el("button");buddyBtn.type="button";buddyBtn.id="buddy";buddyBtn.setAttribute("aria-label",BUDDY+", তোমার পড়ার সঙ্গী");
     document.body.append(buddyBtn);
     buddy=createBuddy(buddyBtn);
-    buddyBtn.onclick=()=>{const l=lines();buddy.set("wave",1.8);say(l[turn++%l.length])};
+    buddyBtn.onclick=talk;
     placeBuddy();rest();buddy.glow(todayCount()/GOAL);
     setTimeout(()=>{if(greeted)return;greeted=true;buddy.set("wave",2.4);say("আমি "+BUDDY+"! "+lines()[0],6000)},900);
   }catch(e){console.warn(e);buddyBtn?.remove();buddyBtn=null;buddy=null}
